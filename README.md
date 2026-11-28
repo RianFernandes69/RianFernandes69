@@ -67,7 +67,7 @@ FastAPI · PostgreSQL · SQLAlchemy · React · Node.js · Docker · Pytest
 
 ### [Sistema de Gerenciamento de Barbearia](https://github.com/RianFernandes69/sistema-barbearia)
 
-![Status](https://img.shields.io/badge/Vers%C3%A3o_1.0-Conclu%C3%ADda-2563EB?style=flat-square)
+**Status:** `Versão 1.0 concluída`
 
 Sistema de gerenciamento de agendamentos desenvolvido em Python, com foco em lógica de programação, validação de dados e regras de negócio.
 
@@ -94,7 +94,7 @@ Sistema de gerenciamento de agendamentos desenvolvido em Python, com foco em ló
 
 ### [Órbita 088 — Plataforma Comercial](https://github.com/RianFernandes69/orbita-088)
 
-![Status](https://img.shields.io/badge/Em_desenvolvimento-2563EB?style=flat-square)
+**Status:** `Em desenvolvimento`
 
 Plataforma comercial desenvolvida para uma hamburgueria de Tianguá-CE, com foco em experiência do usuário, identidade visual e desenvolvimento mobile-first.
 
@@ -119,7 +119,7 @@ Plataforma comercial desenvolvida para uma hamburgueria de Tianguá-CE, com foco
 
 ### Órbita 088 — Painel Administrativo
 
-![Status](https://img.shields.io/badge/Prot%C3%B3tipo_interativo-64748B?style=flat-square)
+**Status:** `Protótipo interativo`
 
 Protótipo de uma interface administrativa voltada ao gerenciamento comercial da hamburgueria.
 
@@ -140,7 +140,7 @@ Projeto em fase de prototipação, utilizando dados simulados.
 
 ### Estudos complementares
 
-✓ [Gerenciador de Jogos](https://github.com/RianFernandes69/gerenciador-de-jogos)<br>
+✓ Gerenciador de Jogos.<br>
 ✓ Sistema de Anotações em Python.<br>
 ✓ Estudos de SQL e SQLite.<br>
 ✓ Tratamento de exceções.<br>
