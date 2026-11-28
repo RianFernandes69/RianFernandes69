@@ -150,11 +150,17 @@ Projeto em fase de prototipação, utilizando dados simulados.
 
 ## Contribuições
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/output/snake-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/output/snake-light.svg">
-  <img alt="Animação das contribuições do GitHub" src="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/output/snake-light.svg">
-</picture>
+
+## Contribuições
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/output/snake-dark.svg?v=2">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/output/snake-light.svg?v=2">
+    <img alt="Animação das contribuições do GitHub" src="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/output/snake-light.svg?v=2">
+  </picture>
+</p>
+
 
 ---
 
