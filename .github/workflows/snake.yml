@@ -1,3 +1,4 @@
+
 name: Generate RF.dev Snake
 
 on:
@@ -22,41 +23,73 @@ jobs:
             dist/snake-light.svg?palette=github-light&color_snake=#2563EB&color_dots=#EBEDF0,#BFDBFE,#60A5FA,#2563EB,#1E40AF
             dist/snake-dark.svg?palette=github-dark&color_snake=#38BDF8&color_dots=#161B22,#172554,#1E40AF,#2563EB,#38BDF8
 
-      - name: Apply clip mask to snake SVGs
+      - name: Restrict snake to contribution grid
         run: |
           python - <<'PY'
           from pathlib import Path
-          import re
+          import xml.etree.ElementTree as ET
 
-          files = ["dist/snake-light.svg", "dist/snake-dark.svg"]
+          NS = "http://www.w3.org/2000/svg"
+          ET.register_namespace("", NS)
 
-          clip_defs = """
-          <defs>
-            <clipPath id="rf-grid-clip">
-              <rect x="25" y="18" width="700" height="110" rx="4" ry="4" />
-            </clipPath>
-          </defs>
-          """
+          def tag(name):
+              return f"{{{NS}}}{name}"
 
-          for file in files:
-              p = Path(file)
-              text = p.read_text(encoding="utf-8")
+          for path in Path("dist").glob("*.svg"):
+              tree = ET.parse(path)
+              root = tree.getroot()
 
-              m = re.match(r'(<svg[^>]*>)(.*)(</svg>)', text, flags=re.S)
-              if not m:
-                  raise SystemExit(f"Não foi possível processar: {file}")
+              cells = [
+                  e for e in root.iter(tag("rect"))
+                  if "c" in e.get("class", "").split()
+              ]
 
-              start, body, end = m.groups()
+              if not cells:
+                  raise RuntimeError("Grade nao encontrada")
 
-              new_text = f"""{start}
-          {clip_defs}
-          <g clip-path="url(#rf-grid-clip)">
-          {body}
-          </g>
-          {end}
-          """
+              xmin = min(float(e.get("x")) for e in cells) - 2
+              ymin = min(float(e.get("y")) for e in cells) - 2
+              xmax = max(float(e.get("x")) for e in cells) + 14
+              ymax = max(float(e.get("y")) for e in cells) + 14
 
-              p.write_text(new_text, encoding="utf-8")
+              defs = ET.Element(tag("defs"))
+              clip = ET.SubElement(
+                  defs, tag("clipPath"),
+                  id="rf-grid-clip",
+                  clipPathUnits="userSpaceOnUse"
+              )
+
+              ET.SubElement(
+                  clip, tag("rect"),
+                  x=str(xmin),
+                  y=str(ymin),
+                  width=str(xmax - xmin),
+                  height=str(ymax - ymin)
+              )
+
+              segments = [
+                  e for e in list(root)
+                  if e.tag == tag("rect")
+                  and "s" in e.get("class", "").split()
+              ]
+
+              if not segments:
+                  raise RuntimeError("Cobrinha nao encontrada")
+
+              group = ET.Element(
+                  tag("g"),
+                  {"clip-path": "url(#rf-grid-clip)"}
+              )
+
+              for segment in segments:
+                  root.remove(segment)
+                  group.append(segment)
+
+              root.insert(0, defs)
+              root.append(group)
+
+              tree.write(path, encoding="utf-8")
+              print(f"Corrected: {path}")
           PY
 
       - name: Publish snake animation
