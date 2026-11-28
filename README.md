@@ -84,8 +84,8 @@ Sistema de gerenciamento de agendamentos desenvolvido em Python, com foco em ló
 **Tecnologias:**
 
 <p align="left">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/python/python-original.svg" width="24" alt="Python" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/git/git-original.svg" width="24" alt="Git" />
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/python/python-original.svg" width="24" title="Python" alt="Python" />&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/git/git-original.svg" width="24" title="Git" alt="Git" />
 </p>
 
 **Próxima evolução:** integração com SQLite.
@@ -108,9 +108,9 @@ Plataforma comercial desenvolvida para uma hamburgueria de Tianguá-CE, com foco
 **Tecnologias:**
 
 <p align="left">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/html5/html5-original.svg" width="24" alt="HTML5" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/css3/css3-original.svg" width="24" alt="CSS3" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/git/git-original.svg" width="24" alt="Git" />
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/html5/html5-original.svg" width="24" title="HTML5" alt="HTML5" />&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/css3/css3-original.svg" width="24" title="CSS3" alt="CSS3" />&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/git/git-original.svg" width="24" title="Git" alt="Git" />
 </p>
 
 **Próxima evolução:** carrinho de compras com JavaScript e fluxo de pedidos pelo WhatsApp.
@@ -150,29 +150,21 @@ Projeto em fase de prototipação, utilizando dados simulados.
 
 ## Contribuições
 
-
-## Contribuições
-
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/output/snake-dark.svg?v=2">
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/output/snake-light.svg?v=2">
-    <img alt="Animação das contribuições do GitHub" src="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/output/snake-light.svg?v=2">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/output/snake-dark.svg?v=4">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/output/snake-light.svg?v=4">
+    <img alt="Animação das contribuições do GitHub" src="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/output/snake-light.svg?v=4" width="100%">
   </picture>
 </p>
-
 
 ---
 
 ## Contato
 
 <p align="left">
-  <a href="https://www.linkedin.com/in/rian-fernandes-227218297/">
-    <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/linkedin/linkedin-original.svg" width="32" alt="LinkedIn" />
-  </a>&nbsp;&nbsp;
-  <a href="mailto:rianfernandes902@gmail.com">
-    <img src="https://img.icons8.com/color/48/gmail-new.png" width="32" alt="E-mail" />
-  </a>
+  <a href="https://www.linkedin.com/in/rian-fernandes-227218297/"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/linkedin/linkedin-original.svg" width="32" title="LinkedIn" alt="LinkedIn" /></a>&nbsp;&nbsp;
+  <a href="mailto:rianfernandes902@gmail.com"><img src="https://img.icons8.com/color/48/gmail-new.png" width="32" title="E-mail" alt="E-mail" /></a>
 </p>
 
 Disponível para oportunidades profissionais em desenvolvimento de software e colaboração em projetos.
