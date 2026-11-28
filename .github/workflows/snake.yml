@@ -1,4 +1,3 @@
-
 name: Generate RF.dev Snake
 
 on:
@@ -22,6 +21,43 @@ jobs:
           outputs: |
             dist/snake-light.svg?palette=github-light&color_snake=#2563EB&color_dots=#EBEDF0,#BFDBFE,#60A5FA,#2563EB,#1E40AF
             dist/snake-dark.svg?palette=github-dark&color_snake=#38BDF8&color_dots=#161B22,#172554,#1E40AF,#2563EB,#38BDF8
+
+      - name: Apply clip mask to snake SVGs
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+
+          files = ["dist/snake-light.svg", "dist/snake-dark.svg"]
+
+          clip_defs = """
+          <defs>
+            <clipPath id="rf-grid-clip">
+              <rect x="25" y="18" width="700" height="110" rx="4" ry="4" />
+            </clipPath>
+          </defs>
+          """
+
+          for file in files:
+              p = Path(file)
+              text = p.read_text(encoding="utf-8")
+
+              m = re.match(r'(<svg[^>]*>)(.*)(</svg>)', text, flags=re.S)
+              if not m:
+                  raise SystemExit(f"Não foi possível processar: {file}")
+
+              start, body, end = m.groups()
+
+              new_text = f"""{start}
+          {clip_defs}
+          <g clip-path="url(#rf-grid-clip)">
+          {body}
+          </g>
+          {end}
+          """
+
+              p.write_text(new_text, encoding="utf-8")
+          PY
 
       - name: Publish snake animation
         uses: crazy-max/ghaction-github-pages@v3.1.0
