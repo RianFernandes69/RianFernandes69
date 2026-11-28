@@ -117,27 +117,6 @@ Plataforma comercial desenvolvida para uma hamburgueria de Tianguá-CE, com foco
 
 ---
 
-### Órbita 088 — Painel Administrativo
-
-**Status:** `Protótipo interativo`
-
-Protótipo de uma interface administrativa voltada ao gerenciamento comercial da hamburgueria.
-
-**Principais características do protótipo:**
-
-✓ Gerenciamento de pedidos e produtos.<br>
-✓ Controle de preços e promoções.<br>
-✓ Relatórios e indicadores.<br>
-✓ Gerenciamento de equipe.<br>
-✓ Avaliações de clientes.<br>
-✓ Diferentes perfis de acesso.<br>
-✓ Configurações administrativas.<br>
-✓ Temas claro e escuro.
-
-Projeto em fase de prototipação, utilizando dados simulados.
-
----
-
 ### Estudos complementares
 
 ✓ Gerenciador de Jogos.<br>
