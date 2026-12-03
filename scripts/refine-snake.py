@@ -13,14 +13,14 @@ FRAME = re.compile(r"([\d.,%]+)\{([^{}]+)\}")
 POSITION = re.compile(r"transform:translate\((-?[\d.]+)px,(-?[\d.]+)px\)")
 DURATION = re.compile(r"(\.([cus])\{[^{}]*?animation:[^{}]*?)(\d+)ms")
 TRAIL = ((85, ".24"), (170, ".10"))
-PAUSE = 250
-DISSOLVE = 1350
-RESTORE = 600
-REAPPEAR = 400
-FADE_END = PAUSE + DISSOLVE
-RESET_AT = FADE_END + RESTORE
-ENDING = RESET_AT + REAPPEAR
-
+PAUSE = 100
+CENTER_HOLD = 140
+PIXELS_PER_MS = D(".16")
+SEGMENT_DELAY = 100
+BURST_DELAY = 90
+BURST_LENGTH = 270
+RESTORE = 520
+REAPPEAR = 360
 
 def unpack(body, duration):
     frames = {}
@@ -56,34 +56,68 @@ def position(frames, time):
     return f"transform:translate({x:.10f}px,{y:.10f}px)"
 
 
-def movement(frames, end, duration, delay=0):
+def coords(transform):
+    return tuple(D(value) for value in POSITION.fullmatch(transform).groups())
+
+
+def translate(x, y):
+    return f"transform:translate({x:.10f}px,{y:.10f}px)"
+
+
+def return_path(head_frames, head, clip, end):
+    x, y = coords(position(head_frames, end))
+    left, top = (D(clip.get(axis)) for axis in ("x", "y"))
+    center_x = left + D(clip.get("width")) / 2
+    middle_y = top + D(clip.get("height")) / 2
+    head_x, head_y = (D(head.get(axis)) for axis in ("x", "y"))
+    half_width = D(head.get("width")) / 2
+    half_height = D(head.get("height")) / 2
+
+    center = center_x - head_x - half_width
+    middle = middle_y - head_y - half_height
+    wall = top - head_y
+    time = end + PAUSE
+    path = {time: translate(x, y)}
+    for next_x, next_y in ((x, middle), (center, middle)):
+        time += (abs(next_x - x) + abs(next_y - y)) / PIXELS_PER_MS
+        path[time] = translate(next_x, next_y)
+        x, y = next_x, next_y
+
+    time += CENTER_HOLD
+    path[time] = translate(center, middle)
+    time += abs(middle - wall) / PIXELS_PER_MS
+    path[time] = translate(center, wall)
+    return path, time, center_x, top
+
+
+def movement(frames, path, end, impact, reset, duration, lag=0, delay=0):
     result = {D(0): position(frames, 0)}
-    result.update({time + delay: value for time, value in frames.items() if time + delay < end})
-    result[end] = position(frames, end - delay)
-    result[end + FADE_END] = result[end] + ";animation-timing-function:steps(1,end)"
-    result[end + RESET_AT] = result[0]
+    join = min(end + lag + delay, impact)
+    result.update({time + delay: value for time, value in frames.items() if time + delay < join})
+    result[join] = position(frames, join - delay)
+
+    for time, value in path.items():
+        shifted = time + lag + delay
+        if shifted <= impact:
+            result[shifted] = value
+    if impact > join:
+        result[impact] = position(path, impact - lag - delay)
+
+    # While invisible the segments snap back to their original coordinates.
+    result[impact] += ";animation-timing-function:steps(1,end)"
+    result[reset] = result[0]
     result[duration] = result[0]
     return result
 
 
-def restore(frames, end, duration, initial):
+def restore(frames, end, restore_at, restore_end, duration, initial):
     result = {time: value for time, value in frames.items() if time <= end}
     final = frames[max(result)]
     result[end] = final
-    result[end + FADE_END] = final + ";animation-timing-function:ease-in-out"
-    result[end + RESET_AT] = initial
+    result[restore_at] = final + ";animation-timing-function:ease-in-out"
+    result[restore_end] = initial
     result[duration] = initial
     return result
-
-
-def dissolve(start, end, reset, duration):
-    return {
-        D(0): "opacity:1",
-        start: "opacity:1;animation-timing-function:ease-in-out",
-        end: "opacity:0;animation-timing-function:steps(1,end)",
-        reset: "opacity:1",
-        duration: "opacity:1",
-    }
 
 
 def clipped_group(root, cells, segments):
@@ -106,8 +140,7 @@ def clipped_group(root, cells, segments):
     return group, snake
 
 
-def reentry_clip(root, tracks, frames, segments, end, duration):
-    clip = root.find(f"{SVG}defs/{SVG}clipPath/{SVG}rect")
+def reentry_clip(clip, tracks, frames, segments, impact, reset, duration):
     top = D(clip.get("y"))
     bottom = top + D(clip.get("height"))
     start_top = min(
@@ -124,10 +157,46 @@ def reentry_clip(root, tracks, frames, segments, end, duration):
     return render("rf-reentry-clip", {
         D(0): reentry + ";animation-timing-function:ease-in-out",
         D(200): regular,
-        end + FADE_END: regular + ";animation-timing-function:steps(1,end)",
-        end + RESET_AT: reentry,
+        impact: regular + ";animation-timing-function:steps(1,end)",
+        reset: reentry,
         duration: reentry,
     }, duration) + f"#rf-grid-clip rect{{animation:rf-reentry-clip {duration}ms linear infinite}}"
+
+
+def collision_effect(root, x, top, impact, burst, duration):
+    # The grid boundary stays fixed. Only the ring and six small sparks animate.
+    ET.SubElement(root, SVG + "circle", {
+        "class": "rf-impact", "cx": str(x), "cy": str(top), "r": "5",
+    })
+    css = render("rf-impact", {
+        D(0): "opacity:0;transform:scale(.65)",
+        impact: "opacity:0;transform:scale(.65)",
+        impact + 40: "opacity:.45;transform:scale(1)",
+        burst + 100: "opacity:0;transform:scale(1.7)",
+        duration: "opacity:0;transform:scale(1.7)",
+    }, duration)
+    css += (
+        ".rf-impact{fill:none;stroke:var(--cs);stroke-width:1.4px;"
+        "transform-box:fill-box;transform-origin:center;"
+        f"animation:rf-impact {duration}ms ease-out infinite}}"
+    )
+
+    sparks = ET.SubElement(root, SVG + "g", {"fill": "var(--cs)"})
+    for index, (dx, dy) in enumerate(((-16, 1), (-12, 10), (-5, 14), (5, 14), (12, 10), (16, 1))):
+        name = f"rf-spark-{index}"
+        ET.SubElement(sparks, SVG + "circle", {
+            "class": name, "cx": str(x + D(dx) / 6),
+            "cy": str(top + 2 + D(dy) / 6), "r": "1.3",
+        })
+        css += render(name, {
+            D(0): "opacity:0;" + translate(0, 0),
+            burst: "opacity:0;" + translate(0, 0),
+            burst + 40: "opacity:.55;" + translate(D(dx) / 3, D(dy) / 3),
+            burst + BURST_LENGTH: "opacity:0;" + translate(dx, dy),
+            duration: "opacity:0;" + translate(dx, dy),
+        }, duration)
+        css += f".{name}{{animation:{name} {duration}ms ease-out infinite}}"
+    return css
 
 
 def add_effects(root, cells, segments, style):
@@ -152,79 +221,49 @@ def add_effects(root, cells, segments, style):
     # The final 100% cell mark only holds the empty color. The preceding mark
     # is the moment the contribution actually finishes disappearing.
     end = max(max(time for time in frames[name] if time < original) for name in consumed)
-    duration = end + ENDING
+    _, snake = clipped_group(root, cells, segments)
+    clip = root.find(f"{SVG}defs/{SVG}clipPath/{SVG}rect")
+    path, impact, center_x, wall = return_path(frames[tracks[0]], segments[0], clip, end)
+    burst = impact + BURST_DELAY
+    restore_at = burst + 110
+    reset = restore_at + RESTORE
+    duration = reset + REAPPEAR
+    lags = {name: index * SEGMENT_DELAY for index, name in enumerate(tracks)}
+
     updated = {}
     for name, track in frames.items():
-        if name in tracks:
-            updated[name] = movement(track, end, duration)
+        if name in lags:
+            updated[name] = movement(track, path, end, impact, reset, duration, lags[name])
         elif name in consumed:
-            updated[name] = restore(track, end, duration, track[min(track)])
+            updated[name] = restore(track, end, restore_at, reset, duration, track[min(track)])
         elif name.startswith("u"):
-            updated[name] = restore(track, end, duration, "transform:scale(0,1)")
+            updated[name] = restore(track, end, restore_at, reset, duration, "transform:scale(0,1)")
         else:
             raise ValueError(f"Unrecognized animation track: {name}")
 
     css = KEYFRAMES.sub(lambda match: render(match[1], updated[match[1]], duration), source)
     css = DURATION.sub(lambda match: f"{match[1]}{duration}ms", css)
-    group, snake = clipped_group(root, cells, segments)
-    css += reentry_clip(root, tracks, frames, segments, end, duration)
+    css += reentry_clip(clip, tracks, frames, segments, impact, reset, duration)
 
-    # Fade the segments independently while their original transforms are held.
-    stagger = D(570) / max(1, len(segments) - 1)
-    fade_length = DISSOLVE - stagger * (len(segments) - 1)
-    for index, segment in enumerate(reversed(segments)):
-        name = f"rf-dissolve-{index}"
-        wrapper = ET.Element(SVG + "g", {"class": name})
-        snake.insert(list(snake).index(segment), wrapper)
-        snake.remove(segment)
-        wrapper.append(segment)
-        start = end + PAUSE + stagger * index
-        css += render(name, dissolve(start, start + fade_length, end + RESET_AT, duration), duration)
-        css += f".{name}{{animation:{name} {duration}ms linear infinite}}"
-
-    # Echo the tail at two earlier times and taper both echoes with the tail.
     tail = segments[-1]
-    trail = ET.Element(SVG + "g", {"class": "rf-trail-fade"})
-    snake.insert(0, trail)
-    css += render("rf-trail-fade", dissolve(
-        end + PAUSE, end + PAUSE + fade_length, end + RESET_AT, duration,
-    ), duration)
-    css += f".rf-trail-fade{{animation:rf-trail-fade {duration}ms linear infinite}}"
     for index, (delay, opacity) in enumerate(TRAIL):
         name = f"rf-trail-{index}"
         echo = deepcopy(tail)
         echo.set("class", name)
-        trail.insert(0, echo)
-        css += render(name, movement(frames[tracks[-1]], end, duration, delay), duration)
+        snake.insert(0, echo)
+        trace = movement(frames[tracks[-1]], path, end, impact, reset, duration, lags[tracks[-1]], delay)
+        css += render(name, trace, duration)
         css += f".{name}{{fill:var(--cs);opacity:{opacity};filter:blur(.65px);animation:{name} {duration}ms linear infinite}}"
 
-    head = segments[0]
-    x, y = (D(value) for value in POSITION.fullmatch(position(frames[tracks[0]], end)).groups())
-    center_x = x + D(head.get("x")) + D(head.get("width")) / 2
-    center_y = y + D(head.get("y")) + D(head.get("height")) / 2
-    ET.SubElement(group, SVG + "circle", {
-        "class": "rf-pulse", "cx": str(center_x), "cy": str(center_y), "r": "6",
-    })
-
     css += render("rf-fade", {
-        D(0): "opacity:1;animation-timing-function:steps(1,end)",
-        end + FADE_END: "opacity:0",
-        end + RESET_AT: "opacity:0;animation-timing-function:ease-in-out",
+        D(0): "opacity:1",
+        burst: "opacity:1;animation-timing-function:ease-out",
+        burst + 170: "opacity:0",
+        reset: "opacity:0;animation-timing-function:ease-in-out",
         duration: "opacity:1",
     }, duration)
-    css += render("rf-pulse", {
-        D(0): "opacity:0;transform:scale(.75)",
-        end: "opacity:0;transform:scale(.75)",
-        end + 75: "opacity:.24;transform:scale(1)",
-        end + 290: "opacity:0;transform:scale(1.55)",
-        duration: "opacity:0;transform:scale(1.55)",
-    }, duration)
     css += f".rf-snake{{animation:rf-fade {duration}ms linear infinite}}"
-    css += (
-        ".rf-pulse{fill:none;stroke:var(--cs);stroke-width:1.4px;"
-        "transform-box:fill-box;transform-origin:center;"
-        f"animation:rf-pulse {duration}ms linear infinite}}"
-    )
+    css += collision_effect(root, center_x, wall, impact, burst, duration)
     style.text = css
 
 
