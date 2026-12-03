@@ -154,9 +154,9 @@ Portfólio pessoal com demonstrações interativas da Órbita 088 e do sistema d
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/output/snake-dark.svg?v=4">
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/output/snake-light.svg?v=4">
-    <img alt="Animação das contribuições do GitHub" src="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/output/snake-light.svg?v=4" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/output/snake-dark.svg?v=5">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/output/snake-light.svg?v=5">
+    <img alt="Animação das contribuições do GitHub" src="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/output/snake-light.svg?v=5" width="100%">
   </picture>
 </p>
 
