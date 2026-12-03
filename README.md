@@ -105,7 +105,17 @@ Cardápio digital responsivo desenvolvido para uma hamburgueria de Tianguá, Cea
 ✓ Carrinho persistente no navegador, sincronizado entre abas.<br>
 ✓ Preparação e revisão do pedido para envio pelo WhatsApp.
 
-**Tecnologias:** HTML5 · CSS3 · JavaScript · SVG · IndexedDB · localStorage · Git.
+**Tecnologias:**
+
+<p align="left">
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/html5/html5-original.svg" width="24" title="HTML5" alt="HTML5" />&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/css3/css3-original.svg" width="24" title="CSS3" alt="CSS3" />&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/javascript/javascript-original.svg" width="24" title="JavaScript" alt="JavaScript" />&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/git/git-original.svg" width="24" title="Git" alt="Git" />&nbsp;
+  <img src="https://skillicons.dev/icons?i=github" width="24" title="GitHub" alt="GitHub" />
+</p>
+
+`SVG` · `IndexedDB` · `localStorage`
 
 [**Testar cardápio ↗**](https://orbita088.vercel.app/)
 
@@ -114,6 +124,17 @@ Cardápio digital responsivo desenvolvido para uma hamburgueria de Tianguá, Cea
 ### [RF.dev — Portfólio profissional](https://github.com/RianFernandes69/portfolio-rfdev)
 
 Portfólio pessoal com demonstrações interativas da Órbita 088 e do sistema de barbearia, em português e inglês.
+
+**Tecnologias:**
+
+<p align="left">
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/html5/html5-original.svg" width="24" title="HTML5" alt="HTML5" />&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/css3/css3-original.svg" width="24" title="CSS3" alt="CSS3" />&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/javascript/javascript-original.svg" width="24" title="JavaScript" alt="JavaScript" />&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/git/git-original.svg" width="24" title="Git" alt="Git" />&nbsp;
+  <img src="https://skillicons.dev/icons?i=github" width="24" title="GitHub" alt="GitHub" />&nbsp;
+  <img src="https://skillicons.dev/icons?i=vercel" width="24" title="Vercel" alt="Vercel" />
+</p>
 
 [**Acessar portfólio ↗**](https://rianfernandes-dev.vercel.app/)
 
