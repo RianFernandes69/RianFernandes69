@@ -13,9 +13,13 @@ FRAME = re.compile(r"([\d.,%]+)\{([^{}]+)\}")
 POSITION = re.compile(r"transform:translate\((-?[\d.]+)px,(-?[\d.]+)px\)")
 DURATION = re.compile(r"(\.([cus])\{[^{}]*?animation:[^{}]*?)(\d+)ms")
 TRAIL = ((85, ".24"), (170, ".10"))
-FADE_END = 410
-RESET_AT = 510
-ENDING = 660
+PAUSE = 250
+DISSOLVE = 1350
+RESTORE = 600
+REAPPEAR = 400
+FADE_END = PAUSE + DISSOLVE
+RESET_AT = FADE_END + RESTORE
+ENDING = RESET_AT + REAPPEAR
 
 
 def unpack(body, duration):
@@ -64,10 +68,22 @@ def movement(frames, end, duration, delay=0):
 
 def restore(frames, end, duration, initial):
     result = {time: value for time, value in frames.items() if time <= end}
-    result[end] = frames[max(result)] + ";animation-timing-function:steps(1,end)"
+    final = frames[max(result)]
+    result[end] = final
+    result[end + FADE_END] = final + ";animation-timing-function:ease-in-out"
     result[end + RESET_AT] = initial
     result[duration] = initial
     return result
+
+
+def dissolve(start, end, reset, duration):
+    return {
+        D(0): "opacity:1",
+        start: "opacity:1;animation-timing-function:ease-in-out",
+        end: "opacity:0;animation-timing-function:steps(1,end)",
+        reset: "opacity:1",
+        duration: "opacity:1",
+    }
 
 
 def clipped_group(root, cells, segments):
@@ -88,6 +104,30 @@ def clipped_group(root, cells, segments):
         root.remove(segment)
         snake.append(segment)
     return group, snake
+
+
+def reentry_clip(root, tracks, frames, segments, end, duration):
+    clip = root.find(f"{SVG}defs/{SVG}clipPath/{SVG}rect")
+    top = D(clip.get("y"))
+    bottom = top + D(clip.get("height"))
+    start_top = min(
+        D(POSITION.fullmatch(position(frames[name], 0))[2]) + D(segment.get("y"))
+        for name, segment in zip(tracks, segments)
+    ) - 1
+    if start_top >= top:
+        return ""
+
+    # The original starting pose sits above the grid. Reveal it during the
+    # fade-in and restore the grid clip as the unchanged opening path enters it.
+    regular = f"y:{top}px;height:{bottom - top}px"
+    reentry = f"y:{start_top}px;height:{bottom - start_top}px"
+    return render("rf-reentry-clip", {
+        D(0): reentry + ";animation-timing-function:ease-in-out",
+        D(200): regular,
+        end + FADE_END: regular + ";animation-timing-function:steps(1,end)",
+        end + RESET_AT: reentry,
+        duration: reentry,
+    }, duration) + f"#rf-grid-clip rect{{animation:rf-reentry-clip {duration}ms linear infinite}}"
 
 
 def add_effects(root, cells, segments, style):
@@ -127,15 +167,34 @@ def add_effects(root, cells, segments, style):
     css = KEYFRAMES.sub(lambda match: render(match[1], updated[match[1]], duration), source)
     css = DURATION.sub(lambda match: f"{match[1]}{duration}ms", css)
     group, snake = clipped_group(root, cells, segments)
+    css += reentry_clip(root, tracks, frames, segments, end, duration)
 
-    # Echo the tail at two earlier times. The trail stops at the same absolute
-    # cutoff as the original segments and inherits their fade.
+    # Fade the segments independently while their original transforms are held.
+    stagger = D(570) / max(1, len(segments) - 1)
+    fade_length = DISSOLVE - stagger * (len(segments) - 1)
+    for index, segment in enumerate(reversed(segments)):
+        name = f"rf-dissolve-{index}"
+        wrapper = ET.Element(SVG + "g", {"class": name})
+        snake.insert(list(snake).index(segment), wrapper)
+        snake.remove(segment)
+        wrapper.append(segment)
+        start = end + PAUSE + stagger * index
+        css += render(name, dissolve(start, start + fade_length, end + RESET_AT, duration), duration)
+        css += f".{name}{{animation:{name} {duration}ms linear infinite}}"
+
+    # Echo the tail at two earlier times and taper both echoes with the tail.
     tail = segments[-1]
+    trail = ET.Element(SVG + "g", {"class": "rf-trail-fade"})
+    snake.insert(0, trail)
+    css += render("rf-trail-fade", dissolve(
+        end + PAUSE, end + PAUSE + fade_length, end + RESET_AT, duration,
+    ), duration)
+    css += f".rf-trail-fade{{animation:rf-trail-fade {duration}ms linear infinite}}"
     for index, (delay, opacity) in enumerate(TRAIL):
         name = f"rf-trail-{index}"
         echo = deepcopy(tail)
         echo.set("class", name)
-        snake.insert(0, echo)
+        trail.insert(0, echo)
         css += render(name, movement(frames[tracks[-1]], end, duration, delay), duration)
         css += f".{name}{{fill:var(--cs);opacity:{opacity};filter:blur(.65px);animation:{name} {duration}ms linear infinite}}"
 
@@ -148,13 +207,15 @@ def add_effects(root, cells, segments, style):
     })
 
     css += render("rf-fade", {
-        D(0): "opacity:0", D(190): "opacity:1",
-        end + 70: "opacity:1", end + FADE_END: "opacity:0", duration: "opacity:0",
+        D(0): "opacity:1;animation-timing-function:steps(1,end)",
+        end + FADE_END: "opacity:0",
+        end + RESET_AT: "opacity:0;animation-timing-function:ease-in-out",
+        duration: "opacity:1",
     }, duration)
     css += render("rf-pulse", {
         D(0): "opacity:0;transform:scale(.75)",
         end: "opacity:0;transform:scale(.75)",
-        end + 75: "opacity:.34;transform:scale(1)",
+        end + 75: "opacity:.24;transform:scale(1)",
         end + 290: "opacity:0;transform:scale(1.55)",
         duration: "opacity:0;transform:scale(1.55)",
     }, duration)
