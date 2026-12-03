@@ -17,9 +17,9 @@ Python · Back-end · SQL · Web Development
 
 Sou desenvolvedor de software em formação e técnico em Redes de Computadores, com foco em desenvolvimento Back-end Python e bancos de dados.
 
-Desenvolvo projetos autorais voltados à resolução de problemas reais, utilizando lógica de programação, regras de negócio e desenvolvimento web.
+Tenho experiência prática no desenvolvimento de aplicações web para negócios reais, como o cardápio da Órbita 088. Uso lógica de programação e regras de negócio para resolver problemas de atendimento.
 
-Atualmente, busco minha primeira oportunidade profissional como Desenvolvedor Back-end Python Júnior, com disponibilidade para trabalho remoto.
+Busco minha primeira oportunidade profissional em tecnologia, com interesse em desenvolvimento Back-end Python e disponibilidade para trabalho remoto.
 
 ---
 
@@ -29,23 +29,23 @@ Atualmente, busco minha primeira oportunidade profissional como Desenvolvedor Ba
 
 <p align="left">
   <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/python/python-original.svg" width="32" title="Python" alt="Python" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/sqlite/sqlite-original.svg" width="32" title="SQLite" alt="SQLite" />&nbsp;
   <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/html5/html5-original.svg" width="32" title="HTML5" alt="HTML5" />&nbsp;
   <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/css3/css3-original.svg" width="32" title="CSS3" alt="CSS3" />&nbsp;
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/javascript/javascript-original.svg" width="32" title="JavaScript" alt="JavaScript" />&nbsp;
   <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/git/git-original.svg" width="32" title="Git" alt="Git" />&nbsp;
   <img src="https://skillicons.dev/icons?i=github" width="32" title="GitHub" alt="GitHub" />&nbsp;
   <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/vscode/vscode-original.svg" width="32" title="VS Code" alt="VS Code" />
 </p>
 
-Python · SQL · SQLite · HTML5 · CSS3 · Git · GitHub · VS Code
+Python · HTML5 · CSS3 · JavaScript · SVG · IndexedDB · localStorage · Git · GitHub · VS Code
 
 ### Em aprendizado
 
 <p align="left">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/javascript/javascript-original.svg" width="32" title="JavaScript" alt="JavaScript" />
+  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/sqlite/sqlite-original.svg" width="32" title="SQLite" alt="SQLite" />
 </p>
 
-JavaScript
+SQL · SQLite. Sigo aprofundando JavaScript e bancos de dados.
 
 ### Próximos passos
 
@@ -79,7 +79,7 @@ Sistema de gerenciamento de agendamentos desenvolvido em Python, com foco em ló
 ✓ Prevenção de conflitos de agendamento.<br>
 ✓ Cancelamento e reagendamento.<br>
 ✓ Validação de datas e horários.<br>
-✓ Tratamento de entradas inválidas.
+✓ Tratamento de entradas inválidas e armazenamento em memória.
 
 **Tecnologias:**
 
@@ -88,32 +88,34 @@ Sistema de gerenciamento de agendamentos desenvolvido em Python, com foco em ló
   <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/git/git-original.svg" width="24" title="Git" alt="Git" />
 </p>
 
-**Próxima evolução:** integração com SQLite.
+**Próxima evolução:** persistência com SQLite.
 
 ---
 
-### [Órbita 088 — Plataforma Comercial](https://github.com/RianFernandes69/orbita-088)
+### [Órbita 088 — Cardápio digital](https://github.com/RianFernandes69/orbita-088)
 
-**Status:** `Em desenvolvimento`
+**Status:** `Cardápio implementado`
 
-Plataforma comercial desenvolvida para uma hamburgueria de Tianguá-CE, com foco em experiência do usuário, identidade visual e desenvolvimento mobile-first.
+Cardápio digital responsivo desenvolvido para uma hamburgueria de Tianguá, Ceará, com identidade visual personalizada.
 
-**Principais características:**
+**Principais funcionalidades:**
 
-✓ Cardápio digital.<br>
-✓ Apresentação de produtos.<br>
-✓ Interface responsiva.<br>
-✓ Identidade visual personalizada.
+✓ Navegação por categorias, busca e variações de produtos.<br>
+✓ Carrinho interativo e personalização por unidade, com adicionais e observações.<br>
+✓ Carrinho persistente no navegador, sincronizado entre abas.<br>
+✓ Preparação e revisão do pedido para envio pelo WhatsApp.
 
-**Tecnologias:**
+**Tecnologias:** HTML5 · CSS3 · JavaScript · SVG · IndexedDB · localStorage · Git.
 
-<p align="left">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/html5/html5-original.svg" width="24" title="HTML5" alt="HTML5" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/css3/css3-original.svg" width="24" title="CSS3" alt="CSS3" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/git/git-original.svg" width="24" title="Git" alt="Git" />
-</p>
+[**Testar cardápio ↗**](https://orbita088.vercel.app/)
 
-**Próxima evolução:** carrinho de compras com JavaScript e fluxo de pedidos pelo WhatsApp.
+---
+
+### [RF.dev — Portfólio profissional](https://github.com/RianFernandes69/portfolio-rfdev)
+
+Portfólio pessoal com demonstrações interativas da Órbita 088 e do sistema de barbearia, em português e inglês.
+
+[**Acessar portfólio ↗**](https://rianfernandes-dev.vercel.app/)
 
 ---
 
