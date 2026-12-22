@@ -1,154 +1,37 @@
-
 <div align="center">
 
-# Rian Fernandes
+# Rian Fernandes · RF.dev
 
-**Software Developer in Training**
+**Desenvolvedor de software em formação · Back-end Python e desenvolvimento web**
 
-Python · Back-end · SQL · Web Development
-
-`RF.dev`
+[Portfólio](https://rianfernandes-dev.vercel.app/) · [Projetos](#projetos) · [LinkedIn](https://www.linkedin.com/in/rian-fernandes-227218297/)
 
 </div>
 
----
-
 ## Sobre mim
 
-Sou desenvolvedor de software em formação e técnico em Redes de Computadores, com foco em desenvolvimento Back-end Python e bancos de dados.
+Sou técnico em Redes de Computadores e desenvolvedor de software em formação. Trabalho em projetos que combinam regras de negócio, APIs e interfaces web. No Órbita 088, desenvolvi um cardápio digital e um painel administrativo para a operação de uma hamburgueria de Tianguá, Ceará.
 
-Tenho experiência prática no desenvolvimento de aplicações web para negócios reais, como o cardápio da Órbita 088. Uso lógica de programação e regras de negócio para resolver problemas de atendimento.
+Busco minha primeira oportunidade em tecnologia, com interesse em back-end Python e disponibilidade para trabalho remoto.
 
-Busco minha primeira oportunidade profissional em tecnologia, com interesse em desenvolvimento Back-end Python e disponibilidade para trabalho remoto.
+## Projetos
 
----
+| Projeto | O que desenvolvi | Acesso |
+| --- | --- | --- |
+| **Órbita 088 · Cardápio e Mission Control** | Cardápio responsivo com carrinho, cotação e preparo do pedido para o WhatsApp. Painel com catálogo, pedidos, relatórios, avaliações, convites de equipe e permissões por perfil. Homologação técnica concluída. Aceite comercial pendente. | [Cardápio em homologação](https://orbita088-homologacao.vercel.app/homologacao/) · [Código](https://github.com/RianFernandes69/orbita-088/tree/qa/orbita-088-candidata-final) · [Auditoria](https://github.com/RianFernandes69/orbita-088/blob/qa/orbita-088-candidata-final/docs/homologacao-final.md) |
+| **RF.dev · Portfólio** | Site responsivo em português e inglês, com estudos de caso, demonstrações interativas e apresentação da trajetória profissional. | [Site](https://rianfernandes-dev.vercel.app/) · [Código](https://github.com/RianFernandes69/portfolio-rfdev) |
+| **Sistema de Barbearia · V1.0** | Aplicação em Python para cadastrar clientes e agendar, cancelar ou reagendar serviços. Valida datas e evita conflitos de horários. Funciona pelo terminal e mantém os dados em memória. | [Código e instruções](https://github.com/RianFernandes69/sistema-barbearia) |
+| **Gerenciador de Jogos · V4.0** | Aplicação de terminal em Python para pesquisar, adicionar e remover jogos. A versão mais recente normaliza nomes e bloqueia duplicatas. O repositório reúne as versões anteriores e cenários de teste. | [Código e instruções](https://github.com/RianFernandes69/gerenciador-de-jogos) |
 
-## Tecnologias e ferramentas
+## Tecnologias usadas nos projetos
 
-### Tecnologias praticadas
+| Área | Tecnologias |
+| --- | --- |
+| Back-end e dados | Python, FastAPI, SQL, PostgreSQL, SQLAlchemy e Alembic |
+| Interface web | HTML, CSS, JavaScript, SVG, IndexedDB e localStorage |
+| Testes e publicação | Pytest, Playwright, axe-core, Docker, Git, GitHub Actions e Vercel |
 
-<p align="left">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/python/python-original.svg" width="32" title="Python" alt="Python" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/html5/html5-original.svg" width="32" title="HTML5" alt="HTML5" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/css3/css3-original.svg" width="32" title="CSS3" alt="CSS3" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/javascript/javascript-original.svg" width="32" title="JavaScript" alt="JavaScript" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/git/git-original.svg" width="32" title="Git" alt="Git" />&nbsp;
-  <img src="https://skillicons.dev/icons?i=github" width="32" title="GitHub" alt="GitHub" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/vscode/vscode-original.svg" width="32" title="VS Code" alt="VS Code" />
-</p>
-
-Python · HTML5 · CSS3 · JavaScript · SVG · IndexedDB · localStorage · Git · GitHub · VS Code
-
-### Em aprendizado
-
-<p align="left">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/sqlite/sqlite-original.svg" width="32" title="SQLite" alt="SQLite" />
-</p>
-
-SQL · SQLite. Sigo aprofundando JavaScript e bancos de dados.
-
-### Próximos passos
-
-<p align="left">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/fastapi/fastapi-original.svg" width="28" title="FastAPI" alt="FastAPI" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/postgresql/postgresql-original.svg" width="28" title="PostgreSQL" alt="PostgreSQL" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/sqlalchemy/sqlalchemy-original.svg" width="28" title="SQLAlchemy" alt="SQLAlchemy" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/react/react-original.svg" width="28" title="React" alt="React" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/nodejs/nodejs-original.svg" width="28" title="Node.js" alt="Node.js" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/docker/docker-original.svg" width="28" title="Docker" alt="Docker" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/pytest/pytest-original.svg" width="28" title="Pytest" alt="Pytest" />
-</p>
-
-FastAPI · PostgreSQL · SQLAlchemy · React · Node.js · Docker · Pytest
-
----
-
-## Projetos em destaque
-
-### [Sistema de Gerenciamento de Barbearia](https://github.com/RianFernandes69/sistema-barbearia)
-
-**Status:** `Versão 1.0 concluída`
-
-Sistema de gerenciamento de agendamentos desenvolvido em Python, com foco em lógica de programação, validação de dados e regras de negócio.
-
-**Principais funcionalidades:**
-
-✓ Cadastro de clientes.<br>
-✓ Agendamento de serviços.<br>
-✓ Consulta de horários disponíveis.<br>
-✓ Prevenção de conflitos de agendamento.<br>
-✓ Cancelamento e reagendamento.<br>
-✓ Validação de datas e horários.<br>
-✓ Tratamento de entradas inválidas e armazenamento em memória.
-
-**Tecnologias:**
-
-<p align="left">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/python/python-original.svg" width="24" title="Python" alt="Python" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/git/git-original.svg" width="24" title="Git" alt="Git" />
-</p>
-
-**Próxima evolução:** persistência com SQLite.
-
----
-
-### [Órbita 088 — Cardápio digital](https://github.com/RianFernandes69/orbita-088)
-
-**Status:** `Cardápio implementado`
-
-Cardápio digital responsivo desenvolvido para uma hamburgueria de Tianguá, Ceará, com identidade visual personalizada.
-
-**Principais funcionalidades:**
-
-✓ Navegação por categorias, busca e variações de produtos.<br>
-✓ Carrinho interativo e personalização por unidade, com adicionais e observações.<br>
-✓ Carrinho persistente no navegador, sincronizado entre abas.<br>
-✓ Preparação e revisão do pedido para envio pelo WhatsApp.
-
-**Tecnologias:**
-
-<p align="left">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/html5/html5-original.svg" width="24" title="HTML5" alt="HTML5" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/css3/css3-original.svg" width="24" title="CSS3" alt="CSS3" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/javascript/javascript-original.svg" width="24" title="JavaScript" alt="JavaScript" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/git/git-original.svg" width="24" title="Git" alt="Git" />&nbsp;
-  <img src="https://skillicons.dev/icons?i=github" width="24" title="GitHub" alt="GitHub" />
-</p>
-
-`SVG` · `IndexedDB` · `localStorage`
-
-[**Testar cardápio ↗**](https://orbita088.vercel.app/)
-
----
-
-### [RF.dev — Portfólio profissional](https://github.com/RianFernandes69/portfolio-rfdev)
-
-Portfólio pessoal com demonstrações interativas da Órbita 088 e do sistema de barbearia, em português e inglês.
-
-**Tecnologias:**
-
-<p align="left">
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/html5/html5-original.svg" width="24" title="HTML5" alt="HTML5" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/css3/css3-original.svg" width="24" title="CSS3" alt="CSS3" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/javascript/javascript-original.svg" width="24" title="JavaScript" alt="JavaScript" />&nbsp;
-  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/git/git-original.svg" width="24" title="Git" alt="Git" />&nbsp;
-  <img src="https://skillicons.dev/icons?i=github" width="24" title="GitHub" alt="GitHub" />&nbsp;
-  <img src="https://skillicons.dev/icons?i=vercel" width="24" title="Vercel" alt="Vercel" />
-</p>
-
-[**Acessar portfólio ↗**](https://rianfernandes-dev.vercel.app/)
-
----
-
-### Estudos complementares
-
-✓ Gerenciador de Jogos.<br>
-✓ Sistema de Anotações em Python.<br>
-✓ Estudos de SQL e SQLite.<br>
-✓ Tratamento de exceções.<br>
-✓ Manipulação de arquivos.
-
----
+Sigo estudando SQLite, estruturação de aplicações em Python e desenvolvimento web.
 
 ## Contribuições
 
@@ -164,19 +47,6 @@ Portfólio pessoal com demonstrações interativas da Órbita 088 e do sistema d
 
 ## Contato
 
-<p align="left">
-  <a href="https://www.linkedin.com/in/rian-fernandes-227218297/"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/linkedin/linkedin-original.svg" width="32" title="LinkedIn" alt="LinkedIn" /></a>&nbsp;&nbsp;
-  <a href="mailto:rianfernandes902@gmail.com"><img src="https://img.icons8.com/color/48/gmail-new.png" width="32" title="E-mail" alt="E-mail" /></a>
-</p>
+[LinkedIn](https://www.linkedin.com/in/rian-fernandes-227218297/) · [E-mail](mailto:rianfernandes902@gmail.com) · [Portfólio](https://rianfernandes-dev.vercel.app/)
 
-Disponível para oportunidades profissionais em desenvolvimento de software e colaboração em projetos.
-
----
-
-<div align="center">
-
-**RF.dev**
-
-Building solutions. Learning continuously.
-
-</div>
+Disponível para oportunidades em desenvolvimento de software e colaboração em projetos.
