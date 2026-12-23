@@ -725,49 +725,50 @@ def completion_flash(root, origin, radius, end, restore_at, wave_time, duration,
     return "".join(css)
 
 
-def restart_glow(snake, echo, movement_name, first_cell, arrival, duration):
-    glow = deepcopy(echo)
-    glow.set("class", "rf-restart-trace")
-    snake.insert(0, glow)
-    css = render("rf-restart-glow", {
-        D(0): "opacity:.42;stroke-width:1.5px;animation-timing-function:ease-out",
-        D(80): "opacity:.49;stroke-width:1.15px;animation-timing-function:ease-out",
-        min(D(260), first_cell): "opacity:.25;stroke-width:.9px",
-        first_cell: "opacity:.32;stroke-width:1.1px;animation-timing-function:ease-out",
-        arrival: "opacity:.56;stroke-width:1.6px;animation-timing-function:ease-out",
-        arrival + 220: "opacity:0;stroke-width:.7px",
-        duration - 145: "opacity:0;stroke-width:.7px;animation-timing-function:ease-in-out",
-        duration: "opacity:.42;stroke-width:1.5px",
-    }, duration)
-    return css + (
-        ".rf-restart-trace{fill:none;stroke:var(--cs);"
-        f"animation:{movement_name} {duration}ms linear infinite,"
-        f"rf-restart-glow {duration}ms linear infinite}}"
-    )
-
-
-def restart_relay(root, origin, target, clip, reset, duration):
+def continuous_restart(root, origin, tail, tail_track, first_cell, arrival, reset, duration):
     effects = root.find(f"{SVG}g[@class='rf-effects']")
-    left, top, width, height = (D(clip.get(key)) for key in ("x", "y", "width", "height"))
+    center = rect_center(tail)
+    finish = arrival + 220
     x, y = origin
-    end_x = min(max(target[0], left + 4), left + width - 4)
-    end_y = min(max(target[1], top + 4), top + height - 4)
-    dx, dy = end_x - x, end_y - y
-    rise = min(D(15), max(D(0), (y + end_y) / 2 - top - 4))
-    ET.SubElement(effects, SVG + "circle", {
-        "class": "rf-restart-relay", "cx": str(x), "cy": str(y), "r": "4",
+    carrier = ET.SubElement(effects, SVG + "g", {"class": "rf-loop-carrier"})
+    ET.SubElement(carrier, SVG + "circle", {
+        "class": "rf-loop-light", "cx": str(x), "cy": str(y), "r": "4",
     })
-    css = render("rf-restart-relay", {
-        D(0): "opacity:0;" + translate(0, 0),
-        reset - 285: "opacity:0;animation-timing-function:ease-in-out;" + translate(0, 0),
-        reset - 85: "opacity:.34;" + translate(dx * D(".18"), dy * D(".18") - rise),
-        duration - 175: "opacity:.37;animation-timing-function:ease-out;" + translate(dx * D(".78"), dy * D(".78") - rise),
-        duration - 35: "opacity:.24;" + translate(dx, dy),
-        duration: "opacity:0;" + translate(dx, dy),
+
+    def local(value):
+        return tuple(offset + base - source for offset, base, source in zip(coords(value), center, origin))
+
+    dx, dy = local(tail_track[D(0)])
+    start = translate(dx, dy)
+    path = {time: translate(*local(value)) for time, value in tail_track.items() if time < finish}
+    at_finish = translate(*local(position(tail_track, finish)))
+    path.update({
+        finish: at_finish + ";animation-timing-function:steps(1,end)",
+        reset - 285: translate(0, 0) + ";animation-timing-function:ease-in-out",
+        reset - 85: translate(dx * D(".18"), dy * D(".18")),
+        duration - 175: translate(dx * D(".78"), dy * D(".78")),
+        duration - 80: translate(dx * D(".94"), dy * D(".94")),
+        duration: start,
+    })
+    css = render("rf-loop-carrier", path, duration)
+    css += f".rf-loop-carrier{{animation:rf-loop-carrier {duration}ms linear infinite}}"
+
+    seam = "opacity:.46;transform:scale(1)"
+    css += render("rf-loop-light", {
+        D(0): seam,
+        D(100): "opacity:.49;transform:scale(1.04);animation-timing-function:ease-out",
+        first_cell: "opacity:.34;transform:scale(.91);animation-timing-function:ease-out",
+        arrival: "opacity:.56;transform:scale(1.18);animation-timing-function:ease-out",
+        finish: "opacity:0;transform:scale(1.6)",
+        reset - 285: "opacity:0;transform:scale(.72);animation-timing-function:ease-in-out",
+        reset - 85: "opacity:.34;transform:scale(.85)",
+        duration - 175: "opacity:.42;transform:scale(.96)",
+        duration: seam,
     }, duration)
     return css + (
-        ".rf-restart-relay{fill:none;stroke:var(--cs);stroke-width:1.35px;"
-        f"animation:rf-restart-relay {duration}ms linear infinite}}"
+        ".rf-loop-light{fill:none;stroke:var(--cs);stroke-width:1.35px;"
+        "transform-box:fill-box;transform-origin:center;"
+        f"animation:rf-loop-light {duration}ms linear infinite}}"
     )
 
 
@@ -859,8 +860,6 @@ def add_effects(root, cells, segments, style):
         css += f".{name}{{fill:var(--cs);opacity:{opacity};animation:{name} {duration}ms linear infinite}}"
         if index == 0:
             css += f".{name}{{stroke:#fff;stroke-opacity:.42;stroke-width:.65px}}"
-            css += restart_glow(snake, echo, name, first_cell, arrival, duration)
-            relay_target = tuple(a + b for a, b in zip(rect_center(echo), coords(trace[D(0)])))
         css += render(envelope, {
             D(0): "opacity:0",
             D(delay): "opacity:0;animation-timing-function:ease-out",
@@ -895,7 +894,7 @@ def add_effects(root, cells, segments, style):
     )
     css += combo_handoff(root, segments[0], head_track, charge, end, restore_at, duration)
     css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration, charge)
-    css += restart_relay(root, origin, relay_target, clip, reset, duration)
+    css += continuous_restart(root, origin, tail, updated[tracks[-1]], first_cell, arrival, reset, duration)
     css += collision_effect(root, center_x, wall, impact, burst, duration)
     style.text = css + static_view(consumed, frames)
 
