@@ -12,7 +12,7 @@ KEYFRAMES = re.compile(r"@keyframes ([a-z][a-z0-9]*)\{((?:[^{}]+\{[^{}]+\})+)\}"
 FRAME = re.compile(r"([\d.,%]+)\{([^{}]+)\}")
 POSITION = re.compile(r"transform:translate\((-?[\d.]+)px,(-?[\d.]+)px\)")
 DURATION = re.compile(r"(\.([cus])\{[^{}]*?animation:[^{}]*?)(\d+)ms")
-TRAIL = ((60, ".33", ".78"), (120, ".18", ".55"), (180, ".08", ".32"))
+TRAIL = ((48, ".30", ".82"), (96, ".19", ".66"), (144, ".11", ".49"), (192, ".05", ".33"))
 PAUSE = 70
 CENTER_HOLD = 90
 PIXELS_PER_MS = D(".16")
@@ -80,6 +80,32 @@ def translate(x, y):
     return f"transform:translate({x:.10f}px,{y:.10f}px)"
 
 
+def round_corners(frames):
+    """Retain the original timing and soften only perpendicular turns."""
+    result = dict(frames)
+    times = list(frames)
+    points = [coords(frames[time]) for time in times]
+    for i in range(1, len(times) - 1):
+        left, turn, right = times[i - 1:i + 2]
+        before, corner, after = points[i - 1:i + 2]
+        enter = tuple(b - a for a, b in zip(before, corner))
+        leave = tuple(b - a for a, b in zip(corner, after))
+        if not any(enter) or not any(leave) or sum(a * b for a, b in zip(enter, leave)):
+            continue
+        lead = min((turn - left) / 5, D(42))
+        follow = min((right - turn) / 5, D(42))
+        start = tuple(p - v * lead / (turn - left) for p, v in zip(corner, enter))
+        finish = tuple(p + v * follow / (right - turn) for p, v in zip(corner, leave))
+        del result[turn]
+        for step in range(5):
+            blend = D(step) / 4
+            prev = 1 - blend
+            point = tuple(prev * prev * a + 2 * prev * blend * b + blend * blend * c
+                          for a, b, c in zip(start, corner, finish))
+            result[turn - lead + (lead + follow) * blend] = translate(*point)
+    return dict(sorted(result.items()))
+
+
 def return_path(head_frames, head, clip, end):
     x, y = coords(position(head_frames, end))
     left, top = (D(clip.get(axis)) for axis in ("x", "y"))
@@ -115,7 +141,7 @@ def movement(frames, path, end, impact, reset, duration, lag=0, delay=0):
     for time, value in path.items():
         shifted = time + lag + delay
         if shifted <= impact:
-            result[shifted] = value + ";animation-timing-function:cubic-bezier(.38,0,.62,1)"
+            result[shifted] = value
     if impact > join:
         result[impact] = position(path, impact - lag - delay)
 
@@ -298,6 +324,8 @@ def add_effects(root, cells, segments, style):
     _, snake = clipped_group(root, cells, segments)
     clip = root.find(f"{SVG}defs/{SVG}clipPath/{SVG}rect")
     path, impact, center_x, wall = return_path(frames[tracks[0]], segments[0], clip, end)
+    rounded_path = round_corners({end: position(frames[tracks[0]], end), **path})
+    snake_frames = {name: round_corners(frames[name]) for name in tracks}
     burst = impact + BURST_DELAY
     restore_at = burst + 110
     reset = restore_at + RESTORE + RESTORE_SWEEP
@@ -318,7 +346,7 @@ def add_effects(root, cells, segments, style):
     updated = {}
     for name, track in frames.items():
         if name in lags:
-            updated[name] = movement(track, path, end, impact, reset, duration, lags[name])
+            updated[name] = movement(snake_frames[name], rounded_path, end, impact, reset, duration, lags[name])
         elif name in consumed:
             start = restore_starts[name]
             updated[name] = restore(track, end, start, start + RESTORE, duration, track[min(track)])
@@ -338,7 +366,7 @@ def add_effects(root, cells, segments, style):
         echo.set("class", name)
         taper(echo, D(factor))
         snake.insert(0, echo)
-        trace = movement(frames[tracks[-1]], path, end, impact, reset, duration, lags[tracks[-1]], delay)
+        trace = movement(snake_frames[tracks[-1]], rounded_path, end, impact, reset, duration, lags[tracks[-1]], delay)
         css += render(name, trace, duration)
         css += f".{name}{{fill:var(--cs);opacity:{opacity};animation:{name} {duration}ms linear infinite}}"
 
