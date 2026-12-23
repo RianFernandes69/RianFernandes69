@@ -13,15 +13,15 @@ FRAME = re.compile(r"([\d.,%]+)\{([^{}]+)\}")
 POSITION = re.compile(r"transform:translate\((-?[\d.]+)px,(-?[\d.]+)px\)")
 DURATION = re.compile(r"(\.([cus])\{[^{}]*?animation:[^{}]*?)(\d+)ms")
 TRAIL = ((48, ".30", ".82"), (96, ".19", ".66"), (144, ".11", ".49"), (192, ".05", ".33"))
-PAUSE = 70
-CENTER_HOLD = 90
+PAUSE = 45
+CENTER_HOLD = 64
 PIXELS_PER_MS = D(".16")
 SEGMENT_DELAY = 100
 BURST_DELAY = 90
 BURST_LENGTH = 270
 RESTORE = 360
 RESTORE_SWEEP = 420
-REAPPEAR = 430
+REAPPEAR = 470
 PULSE_LENGTH = D(280)
 CELL_SIZE = 12
 
@@ -92,13 +92,13 @@ def round_corners(frames):
         leave = tuple(b - a for a, b in zip(corner, after))
         if not any(enter) or not any(leave) or sum(a * b for a, b in zip(enter, leave)):
             continue
-        lead = min((turn - left) / 5, D(42))
-        follow = min((right - turn) / 5, D(42))
+        lead = min((turn - left) / 3, D(56))
+        follow = min((right - turn) / 3, D(56))
         start = tuple(p - v * lead / (turn - left) for p, v in zip(corner, enter))
         finish = tuple(p + v * follow / (right - turn) for p, v in zip(corner, leave))
         del result[turn]
-        for step in range(5):
-            blend = D(step) / 4
+        for step in range(7):
+            blend = D(step) / 6
             prev = 1 - blend
             point = tuple(prev * prev * a + 2 * prev * blend * b + blend * blend * c
                           for a, b, c in zip(start, corner, finish))
@@ -127,7 +127,10 @@ def return_path(head_frames, head, clip, end):
 
     time += CENTER_HOLD
     path[time] = translate(center, middle)
-    time += abs(middle - wall) / PIXELS_PER_MS
+    approach = abs(middle - wall) / PIXELS_PER_MS + 110
+    for elapsed, distance in ((D(".60"), D(".78")), (D(".86"), D(".96"))):
+        path[time + approach * elapsed] = translate(center, middle + (wall - middle) * distance)
+    time += approach
     path[time] = translate(center, wall)
     return path, time, center_x, top
 
@@ -149,7 +152,7 @@ def movement(frames, path, end, impact, reset, duration, lag=0, delay=0):
     result[impact] += ";animation-timing-function:steps(1,end)"
     result[reset] = result[0]
     result[duration] = result[0]
-    result[D(0)] += ";animation-timing-function:cubic-bezier(.4,0,.7,1)"
+    result[D(0)] += ";animation-timing-function:cubic-bezier(.47,0,.63,1)"
     return result
 
 
@@ -211,7 +214,7 @@ def reentry_clip(clip, tracks, frames, segments, impact, reset, duration):
     reentry = f"y:{start_top}px;height:{bottom - start_top}px"
     return render("rf-reentry-clip", {
         D(0): reentry + ";animation-timing-function:ease-in-out",
-        D(200): regular,
+        D(240): regular,
         impact: regular + ";animation-timing-function:steps(1,end)",
         reset: reentry,
         duration: reentry,
@@ -226,7 +229,7 @@ def collision_effect(root, x, top, impact, burst, duration):
     css = render("rf-impact", {
         D(0): "opacity:0;transform:scale(.65)",
         impact: "opacity:0;transform:scale(.65)",
-        impact + 40: "opacity:.45;transform:scale(1)",
+        impact + 48: "opacity:.34;transform:scale(1)",
         burst + 100: "opacity:0;transform:scale(1.7)",
         duration: "opacity:0;transform:scale(1.7)",
     }, duration)
@@ -250,7 +253,7 @@ def collision_effect(root, x, top, impact, burst, duration):
         css += render(name, {
             D(0): "opacity:0;" + translate(0, 0),
             burst: "opacity:0;" + translate(0, 0),
-            burst + 40: "opacity:.55;" + translate(D(dx) / 3, D(dy) / 3),
+            burst + 44: "opacity:.40;" + translate(D(dx) / 3, D(dy) / 3),
             burst + BURST_LENGTH: "opacity:0;" + translate(dx, dy),
             duration: "opacity:0;" + translate(dx, dy),
         }, duration)
@@ -384,12 +387,13 @@ def add_effects(root, cells, segments, style):
         css += f".{envelope}{{animation:{envelope} {duration}ms linear infinite}}"
 
     css += render("rf-fade", {
-        D(0): "opacity:.36;animation-timing-function:ease-out",
-        D(150): "opacity:1",
-        burst: "opacity:1;animation-timing-function:ease-out",
-        burst + 170: "opacity:0",
-        duration - 185: "opacity:0;animation-timing-function:ease-in-out",
-        duration: "opacity:.36",
+        D(0): "opacity:.18;animation-timing-function:ease-out",
+        D(100): "opacity:.66;animation-timing-function:ease-out",
+        D(220): "opacity:1",
+        impact - 35: "opacity:1;animation-timing-function:ease-out",
+        burst + 210: "opacity:0",
+        duration - 150: "opacity:0;animation-timing-function:ease-in-out",
+        duration: "opacity:.18",
     }, duration)
     css += f".rf-snake{{animation:rf-fade {duration}ms linear infinite}}"
     for index, segment in enumerate(segments[1:], 1):
