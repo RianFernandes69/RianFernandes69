@@ -20,7 +20,7 @@ SEGMENT_DELAY = 100
 BURST_DELAY = 90
 BURST_LENGTH = 270
 RESTORE = 360
-RESTORE_SWEEP = 310
+RESTORE_SWEEP = 420
 REAPPEAR = 430
 PULSE_LENGTH = D(280)
 CELL_SIZE = 12
@@ -129,6 +129,7 @@ def movement(frames, path, end, impact, reset, duration, lag=0, delay=0):
 def restore(frames, end, restore_at, restore_end, duration, initial):
     result = {time: value for time, value in frames.items() if time <= end}
     final = frames[max(result)]
+    result[D(0)] = initial
     result[end] = final
     result[restore_at] = final + ";animation-timing-function:ease-in-out"
     result[restore_end] = initial
@@ -148,24 +149,12 @@ def clipped_group(root, cells, segments):
     ET.SubElement(clip, SVG + "rect", x=str(left), y=str(top), width=str(right-left), height=str(bottom-top))
     root.insert(0, defs)
 
-    board = ET.Element(SVG + "rect", {
-        "class": "rf-board", "x": str(left - 3), "y": str(top - 3),
-        "width": str(right - left + 6), "height": str(bottom - top + 6), "rx": "7",
-    })
-    root.insert(list(root).index(cells[0]), board)
     group = ET.SubElement(root, SVG + "g", {"clip-path": "url(#rf-grid-clip)"})
     snake = ET.SubElement(group, SVG + "g", {"class": "rf-snake"})
     for segment in segments:
         root.remove(segment)
         snake.append(segment)
     return group, snake
-
-
-def board_style():
-    return (
-        ".rf-board{fill:var(--ce);stroke:var(--cs);stroke-opacity:.20;stroke-width:1px}"
-        ".c{stroke-opacity:.55}"
-    )
 
 
 def taper(rect, factor):
@@ -242,7 +231,7 @@ def collision_effect(root, x, top, impact, burst, duration):
     return css
 
 
-def contribution_pulses(root, cells, frames, end, duration):
+def contribution_pulses(root, cells, frames, restore_starts, end, duration):
     pulses = ET.Element(SVG + "g", {"class": "rf-pulses", "aria-hidden": "true"})
     snake_layer = root.find(f"{SVG}g[@clip-path]")
     root.insert(list(root).index(snake_layer), pulses)
@@ -268,11 +257,15 @@ def contribution_pulses(root, cells, frames, end, duration):
         })
         hidden_start = "opacity:0;transform:scale(.65)"
         hidden_end = "opacity:0;transform:scale(1.9)"
+        restored = restore_starts[classes[1]] + RESTORE
         css.append(render(name, {
             D(0): hidden_start,
             eaten: hidden_start,
             eaten + 45: "opacity:.65;transform:scale(1.1);animation-timing-function:ease-out",
             eaten + PULSE_LENGTH: hidden_end,
+            restored - 90: hidden_start,
+            restored - 35: "opacity:.36;transform:scale(1.25);animation-timing-function:ease-out",
+            restored + 95: hidden_end,
             duration: hidden_end,
         }, duration))
         css.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
@@ -291,7 +284,7 @@ def add_effects(root, cells, segments, style):
     tracks = [segment.get("class").split()[1] for segment in segments]
     if not consumed:
         clipped_group(root, cells, segments)
-        style.text = source + board_style() + static_view(consumed, frames)
+        style.text = source + static_view(consumed, frames)
         return
 
     if not consumed.issubset(frames) or not set(tracks).issubset(frames):
@@ -317,14 +310,17 @@ def add_effects(root, cells, segments, style):
         classes = cell.get("class").split()
         if len(classes) > 1:
             positions.setdefault(classes[1], D(cell.get("x")))
+    restore_starts = {
+        name: restore_at + (x - grid_left) / grid_width * RESTORE_SWEEP
+        for name, x in positions.items()
+    }
 
     updated = {}
     for name, track in frames.items():
         if name in lags:
             updated[name] = movement(track, path, end, impact, reset, duration, lags[name])
         elif name in consumed:
-            delay = (positions[name] - grid_left) / grid_width * RESTORE_SWEEP
-            start = restore_at + delay
+            start = restore_starts[name]
             updated[name] = restore(track, end, start, start + RESTORE, duration, track[min(track)])
         elif name.startswith("u"):
             updated[name] = restore(track, end, restore_at, reset, duration, "transform:scale(0,1)")
@@ -333,7 +329,6 @@ def add_effects(root, cells, segments, style):
 
     css = KEYFRAMES.sub(lambda match: render(match[1], updated[match[1]], duration), source)
     css = DURATION.sub(lambda match: f"{match[1]}{duration}ms", css)
-    css += board_style()
     css += reentry_clip(clip, tracks, frames, segments, impact, reset, duration)
 
     tail = segments[-1]
@@ -360,7 +355,7 @@ def add_effects(root, cells, segments, style):
         segment.set("opacity", f"{opacity:.3f}")
     segments[0].set("class", f"{segments[0].get('class')} rf-head")
     css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
-    css += contribution_pulses(root, cells, frames, end, duration)
+    css += contribution_pulses(root, cells, frames, restore_starts, end, duration)
     css += collision_effect(root, center_x, wall, impact, burst, duration)
     style.text = css + static_view(consumed, frames)
 
