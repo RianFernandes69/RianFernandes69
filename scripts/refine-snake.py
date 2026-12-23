@@ -431,12 +431,15 @@ def opening_tiles(effects, cells, center, head_track, first_cell, duration):
         (D(cell.get("x")), D(cell.get("y")))
         for cell in cells if len(cell.get("class", "").split()) == 1
     ]
+    top_row = min(D(cell.get("y")) for cell in cells)
     visited = set()
     styles = []
     for time, value in sorted(head_track.items()):
         if time >= first_cell:
             break
         x, y = (a + b for a, b in zip(center, coords(value)))
+        # The opening path can run above the grid. Let the row below catch that light.
+        y = max(y, top_row + D(CELL_SIZE) / 2)
         for left, top in empty:
             if (left, top) in visited or not (left <= x < left + CELL_SIZE and top <= y < top + CELL_SIZE):
                 continue
