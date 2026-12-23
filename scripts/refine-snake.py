@@ -252,41 +252,6 @@ def contribution_pulses(root, cells, frames, end, duration):
     return "".join(css)
 
 
-def add_face(snake, head, track, movement_frames, impact, reset, duration):
-    x = D(head.get("x")) + D(head.get("width")) / 2
-    y = D(head.get("y")) + D(head.get("height")) / 2
-    face = ET.SubElement(snake, SVG + "g", {"class": "rf-face", "aria-hidden": "true"})
-    gaze = ET.SubElement(face, SVG + "g", {"class": "rf-gaze"})
-    for offset in (-3, 3):
-        ET.SubElement(gaze, SVG + "circle", {
-            "cx": str(x + 2), "cy": str(y + offset), "r": "1.85", "fill": "#fff",
-        })
-        ET.SubElement(gaze, SVG + "circle", {
-            "cx": str(x + D("2.55")), "cy": str(y + offset), "r": ".95", "fill": "#10243d",
-        })
-
-    stops = sorted(time for time in movement_frames if time <= impact)
-    angles = {}
-    for start, finish in zip(stops, stops[1:]):
-        start_x, start_y = coords(movement_frames[start])
-        end_x, end_y = coords(movement_frames[finish].split(";", 1)[0])
-        dx, dy = end_x - start_x, end_y - start_y
-        if dx or dy:
-            if abs(dx) >= abs(dy):
-                angle = 0 if dx > 0 else 180
-            else:
-                angle = 90 if dy > 0 else 270
-            if not angles or angle != next(reversed(angles.values())):
-                angles[start] = angle
-
-    first = next(iter(angles.values()), 0)
-    angles[D(0)] = first
-    angles[reset] = angles[duration] = first
-    css = render("rf-gaze", {time: f"transform:rotate({angle}deg)" for time, angle in angles.items()}, duration)
-    css += f".rf-gaze{{transform-origin:{x}px {y}px;animation:rf-gaze {duration}ms steps(1,end) infinite}}"
-    return css + f".rf-face{{animation:{track} {duration}ms linear infinite}}"
-
-
 def add_effects(root, cells, segments, style):
     source = style.text or ""
     durations = {name: D(ms) for _, name, ms in DURATION.findall(source)}
@@ -362,8 +327,7 @@ def add_effects(root, cells, segments, style):
     }, duration)
     css += f".rf-snake{{animation:rf-fade {duration}ms linear infinite}}"
     segments[0].set("class", f"{segments[0].get('class')} rf-head")
-    css += ".rf-head{stroke:var(--cs);stroke-width:.9px;paint-order:stroke fill}"
-    css += add_face(snake, segments[0], tracks[0], updated[tracks[0]], impact, reset, duration)
+    css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
     css += contribution_pulses(root, cells, frames, end, duration)
     css += collision_effect(root, center_x, wall, impact, burst, duration)
     style.text = css + static_view(consumed, frames)
