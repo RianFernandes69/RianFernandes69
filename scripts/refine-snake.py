@@ -333,7 +333,13 @@ def collision_effect(root, x, top, impact, burst, duration):
     return css
 
 
-def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, first_cell, end, origin, restore_at, duration):
+def wave_light(progress):
+    remaining = 1 - max(D(0), min(D(1), progress))
+    return D(".18") + D(".82") * remaining * remaining
+
+
+def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, first_cell, end, origin, restore_at,
+                        wave_time, duration):
     pulses = ET.Element(SVG + "g", {"class": "rf-pulses", "aria-hidden": "true"})
     snake_layer = root.find(f"{SVG}g[@clip-path]")
     root.insert(list(root).index(snake_layer), pulses)
@@ -363,14 +369,15 @@ def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, firs
         hidden_start = "opacity:0;transform:scale(.65)"
         hidden_end = "opacity:0;transform:scale(1.9)"
         restored = restore_starts[classes[1]]
+        light = D(".12") + D(".49") * wave_light((restored - restore_at) / wave_time)
         css.append(render(name, {
             D(0): hidden_start,
             eaten: hidden_start,
             eaten + 45: "opacity:.65;transform:scale(1.1);animation-timing-function:ease-out",
             min(eaten + PULSE_LENGTH, restored): hidden_end,
             restored: hidden_start,
-            restored + 65: "opacity:.44;transform:scale(1.20);animation-timing-function:ease-out",
-            restored + 195: "opacity:.19;transform:scale(1.55);animation-timing-function:ease-out",
+            restored + 65: f"opacity:{light:.3f};transform:scale(1.20);animation-timing-function:ease-out",
+            restored + 195: f"opacity:{light * D('.43'):.3f};transform:scale(1.55);animation-timing-function:ease-out",
             restored + 350: hidden_end,
             duration: hidden_end,
         }, duration))
@@ -438,7 +445,7 @@ def collected_glow(pulses, collections, origin, wave_at, duration):
         for index, arrival in enumerate(arrivals, 1):
             fraction = D(index) / len(arrivals)
             core[arrival] = f"opacity:{D('.22') + D('.69') * fraction:.3f};transform:scale({D('.38') + D('.91') * fraction:.3f})"
-        core[wave_at] = "opacity:.92;transform:scale(1.35);animation-timing-function:ease-out"
+        core[wave_at] = "opacity:1;transform:scale(1.48);animation-timing-function:ease-out"
         core[wave_at + 130] = "opacity:0;transform:scale(2.24)"
         core[duration] = "opacity:0;transform:scale(2.24)"
         css.append(render("rf-wave-core", core, duration))
@@ -677,7 +684,7 @@ def completion_flash(root, origin, radius, end, restore_at, wave_time, duration,
     x, y = origin
     css = []
     strength = charge[-1][1] if charge else 0
-    for index, (delay, peak) in enumerate(((0, D(".79")), (58, D(".35")))):
+    for index, (delay, peak) in enumerate(((0, D(".98")), (58, D(".49")))):
         name = f"rf-final-ring-{index}"
         start = restore_at + delay
         finish = start + wave_time
@@ -688,16 +695,16 @@ def completion_flash(root, origin, radius, end, restore_at, wave_time, duration,
         css.append(render(name, {
             D(0): "opacity:0;transform:scale(0)",
             start: "opacity:0;transform:scale(0)",
-            start + wave_time / 10: f"opacity:{min(D(1), peak + D('.045') * strength)};transform:scale({radius / 10})",
-            start + wave_time * D(".42"): f"opacity:{peak * D('.73')};transform:scale({radius * D('.42')})",
-            start + wave_time * D(".74"): f"opacity:{peak * D('.40')};transform:scale({radius * D('.74')})",
-            finish: f"opacity:{peak * D('.15')};transform:scale({radius})",
+            start + wave_time * D(".06"): f"opacity:{min(D(1), peak + D('.03') * strength)};transform:scale({radius * D('.06')})",
+            start + wave_time * D(".36"): f"opacity:{peak * wave_light(D('.36')):.3f};transform:scale({radius * D('.36')})",
+            start + wave_time * D(".70"): f"opacity:{peak * wave_light(D('.70')):.3f};transform:scale({radius * D('.70')})",
+            finish: f"opacity:{peak * wave_light(D(1)):.3f};transform:scale({radius})",
             finish + 220: f"opacity:0;transform:scale({radius + 45})",
             duration: f"opacity:0;transform:scale({radius + 45})",
         }, duration))
         css.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
     css.append(
-        f".rf-final-ring{{fill:none;stroke:var(--cs);stroke-width:{D('1.5') + D('.22') * strength}px;"
+        f".rf-final-ring{{fill:none;stroke:var(--cs);stroke-width:{D('2') + D('.22') * strength}px;"
         "transform-box:fill-box;transform-origin:center}"
     )
 
@@ -752,10 +759,10 @@ def restart_relay(root, origin, target, clip, reset, duration):
     })
     css = render("rf-restart-relay", {
         D(0): "opacity:0;" + translate(0, 0),
-        reset - 170: "opacity:0;animation-timing-function:ease-in;" + translate(0, 0),
-        reset + 5: "opacity:.52;" + translate(dx * D(".25"), dy * D(".25") - rise),
-        duration - 145: "opacity:.39;animation-timing-function:ease-out;" + translate(dx * D(".78"), dy * D(".78") - rise),
-        duration - 35: "opacity:.19;" + translate(dx, dy),
+        reset - 285: "opacity:0;animation-timing-function:ease-in-out;" + translate(0, 0),
+        reset - 85: "opacity:.34;" + translate(dx * D(".18"), dy * D(".18") - rise),
+        duration - 175: "opacity:.37;animation-timing-function:ease-out;" + translate(dx * D(".78"), dy * D(".78") - rise),
+        duration - 35: "opacity:.24;" + translate(dx, dy),
         duration: "opacity:0;" + translate(dx, dy),
     }, duration)
     return css + (
@@ -880,7 +887,7 @@ def add_effects(root, cells, segments, style):
     segments[0].set("class", f"{segments[0].get('class')} rf-head")
     css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
     pulses, charge = contribution_pulses(
-        root, cells, frames, restore_starts, timeline, gaps[-1], first_cell, end, origin, restore_at, duration
+        root, cells, frames, restore_starts, timeline, gaps[-1], first_cell, end, origin, restore_at, wave_time, duration
     )
     css += pulses
     css += opening_accents(
