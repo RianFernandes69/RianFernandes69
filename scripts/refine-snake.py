@@ -26,6 +26,7 @@ PULSE_LENGTH = D(280)
 CELL_SIZE = 12
 CELL_STEP = CELL_SIZE + 4
 COMBO_GAP = 275
+RESPAWN_STEP = 85
 
 
 def static_view(consumed, frames):
@@ -301,7 +302,7 @@ def taper(rect, factor):
             rect.set(radius, str(D(rect.get(radius)) * factor))
 
 
-def reentry_clip(clip, tracks, frames, segments, first_cell, impact, reset, duration):
+def reentry_clip(clip, tracks, frames, segments, close_at, impact, reset, duration):
     top = D(clip.get("y"))
     bottom = top + D(clip.get("height"))
     start_top = min(
@@ -317,7 +318,7 @@ def reentry_clip(clip, tracks, frames, segments, first_cell, impact, reset, dura
     reentry = f"y:{start_top}px;height:{bottom - start_top}px"
     return render("rf-reentry-clip", {
         D(0): reentry + ";animation-timing-function:ease-in-out",
-        max(D(240), min(first_cell, D(480))): regular,
+        close_at: regular,
         impact: regular + ";animation-timing-function:steps(1,end)",
         reset: reentry,
         duration: reentry,
@@ -838,9 +839,8 @@ def completion_flash(root, origin, radius, end, restore_at, wave_time, duration,
     return "".join(css)
 
 
-def continuous_restart(root, wall_point, tail, tail_track, first_cell, arrival, impact, duration):
+def continuous_restart(root, wall_point, formation, updated, first_cell, arrival, impact, duration):
     effects = root.find(f"{SVG}g[@class='rf-effects']")
-    center = rect_center(tail)
     finish = arrival + 220
     x, y = wall_point
     carrier = ET.SubElement(effects, SVG + "g", {"class": "rf-loop-carrier"})
@@ -850,13 +850,22 @@ def continuous_restart(root, wall_point, tail, tail_track, first_cell, arrival, 
     })
     ET.SubElement(light, SVG + "circle", {"cx": str(x), "cy": str(y), "r": "4"})
 
-    def local(value):
-        return tuple(offset + base - source for offset, base, source in zip(coords(value), center, wall_point))
+    def local(segment, value):
+        return tuple(offset + base - source
+                     for offset, base, source in zip(coords(value), rect_center(segment), wall_point))
 
-    dx, dy = local(tail_track[D(0)])
+    path = {
+        time: translate(*local(segment, position(updated[track], time)))
+        for time, segment, track in formation
+    }
+    dx, dy = coords(path[D(0)])
     start = translate(dx, dy)
-    path = {time: translate(*local(value)) for time, value in tail_track.items() if time < finish}
-    at_finish = translate(*local(position(tail_track, finish)))
+    head_time, head, head_track = formation[-1]
+    path.update({
+        time: translate(*local(head, value))
+        for time, value in updated[head_track].items() if head_time < time < finish
+    })
+    at_finish = translate(*local(head, position(updated[head_track], finish)))
     path.update({
         finish: at_finish + ";animation-timing-function:steps(1,end)",
         impact: translate(0, 0),
@@ -1009,20 +1018,19 @@ def spawn_halo(root, head, head_track, tail, tail_track, clip, first_cell, durat
     ), handoff
 
 
-def respawn_body(segments, tracks, duration):
+def respawn_body(formation, duration):
     css = []
-    for index, (segment, track) in enumerate(zip(segments, tracks)):
+    for index, (start, segment, track) in enumerate(formation):
         name = f"rf-respawn-{index}"
         segment.set("class", f"{segment.get('class')} {name}")
         strength = D(segment.get("opacity", "1"))
-        opacity = D(".42") if index == 0 else max(D(".07"), D(".20") - D(".035") * index)
-        seam = f"opacity:{opacity};scale:.74"
-        start = D(index * 55)
+        opacity = D(".36") if index == 0 else D(".035")
+        seam = f"opacity:{opacity};scale:.68"
         css.append(render(name, {
             D(0): seam,
             start: seam + ";animation-timing-function:ease-out",
-            start + 140: f"opacity:{strength * D('.86')};scale:1.035;animation-timing-function:ease-in-out",
-            start + 240: f"opacity:{strength};scale:1",
+            start + 105: f"opacity:{strength * D('.78')};scale:.96;animation-timing-function:ease-in-out",
+            start + 210: f"opacity:{strength};scale:1",
             duration - 225: f"opacity:{strength};scale:1;animation-timing-function:ease-in-out",
             duration: seam,
         }, duration))
@@ -1104,7 +1112,10 @@ def add_effects(root, cells, segments, style):
 
     css = KEYFRAMES.sub(lambda match: render(match[1], updated[match[1]], duration), source)
     css = DURATION.sub(lambda match: f"{match[1]}{duration}ms", css)
-    css += reentry_clip(clip, tracks, frames, segments, first_cell, impact, reset, duration)
+    formation = [(D(index * RESPAWN_STEP), segment, name)
+                 for index, (segment, name) in enumerate(zip(reversed(segments), reversed(tracks)))]
+    close_at = max(formation[-1][0] + 160, min(first_cell, D(480)))
+    css += reentry_clip(clip, tracks, frames, segments, close_at, impact, reset, duration)
 
     tail = segments[-1]
     css += trail_feed(first_cell, arrival, duration)
@@ -1150,7 +1161,7 @@ def add_effects(root, cells, segments, style):
         segment.set("opacity", f"{opacity:.3f}")
     segments[0].set("class", f"{segments[0].get('class')} rf-head")
     css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
-    css += respawn_body(segments, tracks, duration)
+    css += respawn_body(formation, duration)
     pulses, charge, collections = contribution_pulses(
         root, cells, frames, restore_starts, timeline, gaps[-1], segments[0], head_track,
         first_cell, end, origin, restore_at, wave_time, duration
@@ -1164,7 +1175,7 @@ def add_effects(root, cells, segments, style):
     css += combo_handoff(root, segments[0], head_track, charge, collections, origin, end, restore_at, duration)
     css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration, charge)
     css += continuous_restart(
-        root, (center_x, wall + 5), tail, updated[tracks[-1]], first_cell, arrival, impact, duration
+        root, (center_x, wall + 5), formation, updated, first_cell, arrival, impact, duration
     )
     css += tail_spread(snake, segments, tracks, handoff, first_cell, arrival, duration)
     css += head_focus(snake, segments[0], tracks[0], handoff, len(segments), first_cell, duration)
