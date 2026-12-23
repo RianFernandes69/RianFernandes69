@@ -331,13 +331,14 @@ def collision_effect(root, x, top, impact, burst, duration):
     return css
 
 
-def contribution_pulses(root, cells, frames, restore_starts, end, duration):
+def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, first_cell, end, duration):
     pulses = ET.Element(SVG + "g", {"class": "rf-pulses", "aria-hidden": "true"})
     snake_layer = root.find(f"{SVG}g[@clip-path]")
     root.insert(list(root).index(snake_layer), pulses)
     css = [
         ".rf-pulse{opacity:0;fill:none;stroke:var(--cs);stroke-width:1.1px;"
         "transform-box:fill-box;transform-origin:center}",
+        ".rf-tail-pulse{stroke-width:.85px}",
     ]
     for cell in cells:
         classes = cell.get("class").split()
@@ -349,12 +350,12 @@ def contribution_pulses(root, cells, frames, restore_starts, end, duration):
         if eaten is None or eaten > end:
             continue
         name = f"rf-pulse-{len(pulses)}"
-        ET.SubElement(pulses, SVG + "circle", {
-            "class": f"rf-pulse {name}",
+        geometry = {
             "cx": str(D(cell.get("x")) + CELL_SIZE / D(2)),
             "cy": str(D(cell.get("y")) + CELL_SIZE / D(2)),
             "r": "3",
-        })
+        }
+        ET.SubElement(pulses, SVG + "circle", {"class": f"rf-pulse {name}", **geometry})
         hidden_start = "opacity:0;transform:scale(.65)"
         hidden_end = "opacity:0;transform:scale(1.9)"
         restored = restore_starts[classes[1]]
@@ -369,6 +370,22 @@ def contribution_pulses(root, cells, frames, restore_starts, end, duration):
             duration: hidden_end,
         }, duration))
         css.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
+        if eaten <= first_cell:
+            continue
+        arrival = tail_arrival(timeline, eaten, gap)
+        approach = max(eaten + 70, arrival - 95)
+        echo = f"{name}-tail"
+        ET.SubElement(pulses, SVG + "circle", {
+            "class": f"rf-pulse rf-tail-pulse {echo}", **geometry,
+        })
+        css.append(render(echo, {
+            D(0): "opacity:0;transform:scale(.9)",
+            approach: "opacity:0;transform:scale(.9);animation-timing-function:ease-out",
+            approach + 95: "opacity:.49;transform:scale(1.75);animation-timing-function:ease-out",
+            approach + 305: "opacity:0;transform:scale(2.45)",
+            duration: "opacity:0;transform:scale(2.45)",
+        }, duration))
+        css.append(f".{echo}{{animation:{echo} {duration}ms linear infinite}}")
     return "".join(css)
 
 
@@ -655,7 +672,9 @@ def add_effects(root, cells, segments, style):
         segment.set("opacity", f"{opacity:.3f}")
     segments[0].set("class", f"{segments[0].get('class')} rf-head")
     css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
-    css += contribution_pulses(root, cells, frames, restore_starts, end, duration)
+    css += contribution_pulses(
+        root, cells, frames, restore_starts, timeline, gaps[-1], first_cell, end, duration
+    )
     arrival = tail_arrival(timeline, first_cell, gaps[-1])
     css += opening_accents(
         root, cells, segments[0], head_track, tail, updated[tracks[-1]], first_cell, arrival, duration
