@@ -333,7 +333,7 @@ def collision_effect(root, x, top, impact, burst, duration):
     return css
 
 
-def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, first_cell, end, duration):
+def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, first_cell, end, restore_at, duration):
     pulses = ET.Element(SVG + "g", {"class": "rf-pulses", "aria-hidden": "true"})
     snake_layer = root.find(f"{SVG}g[@clip-path]")
     root.insert(list(root).index(snake_layer), pulses)
@@ -390,11 +390,12 @@ def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, firs
             duration: "opacity:0;transform:scale(2.45)",
         }, duration))
         css.append(f".{echo}{{animation:{echo} {duration}ms linear infinite}}")
-    css.append(combo_links(pulses, collections, duration))
-    return "".join(css)
+    links, charge = combo_links(pulses, collections, restore_at, duration)
+    css.append(links)
+    return "".join(css), charge
 
 
-def combo_links(pulses, collections, duration):
+def combo_links(pulses, collections, restore_at, duration):
     combos = ET.Element(SVG + "g", {"class": "rf-combos", "clip-path": "url(#rf-grid-clip)"})
     pulses.insert(0, combos)
     css = [
@@ -402,29 +403,40 @@ def combo_links(pulses, collections, duration):
         "stroke-dasharray:1;opacity:0}",
     ]
     ordered = sorted(collections)
-    streak = 0
+    streak, charge = 0, None
     for (before, (x1, y1)), (after, (x2, y2)) in zip(ordered, ordered[1:]):
         if not 0 < after - before <= COMBO_GAP or abs(x2 - x1) + abs(y2 - y1) != CELL_STEP:
             streak = 0
             continue
         streak += 1
+        charge = after, min(streak, 5)
         name = f"rf-combo-{len(combos)}"
         ET.SubElement(combos, SVG + "line", {
             "class": f"rf-combo {name}", "x1": str(x1), "y1": str(y1),
             "x2": str(x2), "y2": str(y2), "pathLength": "1",
         })
         start = max(before + 30, after - 115)
-        peak = D(".46") + D(".09") * min(streak, 4)
-        css.append(render(name, {
-            D(0): "opacity:0;stroke-dashoffset:1",
-            start: "opacity:0;stroke-dashoffset:1;animation-timing-function:ease-out",
+        peak = D(".49") + D(".09") * charge[1]
+        body = {
             after + 30: f"opacity:{peak};stroke-dashoffset:0",
             after + 190: f"opacity:{peak / 2};stroke-dashoffset:0;animation-timing-function:ease-out",
             after + 460: "opacity:0;stroke-dashoffset:0",
+        }
+        if after == ordered[-1][0]:
+            body = {
+                after + 30: f"opacity:{peak};stroke-dashoffset:0",
+                restore_at: f"opacity:{peak};stroke-dashoffset:0;animation-timing-function:ease-in",
+                restore_at + 165: "opacity:0;stroke-dashoffset:-1",
+            }
+        css.append(render(name, {
+            D(0): "opacity:0;stroke-dashoffset:1",
+            start: "opacity:0;stroke-dashoffset:1;animation-timing-function:ease-out",
+            **body,
             duration: "opacity:0;stroke-dashoffset:0",
         }, duration))
-        css.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
-    return "".join(css)
+        thickness = D("1.35") + D(".36") * charge[1]
+        css.append(f".{name}{{stroke-width:{thickness}px;animation:{name} {duration}ms linear infinite}}")
+    return "".join(css), charge
 
 
 def tail_arrival(timeline, first_cell, gap):
@@ -561,11 +573,43 @@ def wave_radius(origin, clip):
     return max(distance(origin, (x, y)) for x in (left, left + width) for y in (top, top + height))
 
 
-def completion_flash(root, origin, radius, end, restore_at, wave_time, duration):
+def combo_handoff(root, head, head_track, charge, end, restore_at, duration):
+    if charge is None:
+        return ""
+    start, strength = charge
+    effects = root.find(f"{SVG}g[@class='rf-effects']")
+    carrier = ET.SubElement(effects, SVG + "g", {"class": "rf-combo-carrier"})
+    x, y = rect_center(head)
+    ET.SubElement(carrier, SVG + "circle", {
+        "class": "rf-combo-charge", "cx": str(x), "cy": str(y), "r": str(6 + strength),
+    })
+    # Carry the final streak along the real path and stop it at the wave origin.
+    path = {time: value for time, value in head_track.items() if time <= end}
+    path[duration] = path[end]
+    css = render("rf-combo-carrier", path, duration)
+    css += f".rf-combo-carrier{{animation:rf-combo-carrier {duration}ms linear infinite}}"
+    opacity = D(".32") + D(".10") * strength
+    css += render("rf-combo-charge", {
+        D(0): "opacity:0;transform:scale(.8)",
+        start: "opacity:0;transform:scale(.8)",
+        min(start + 105, end + 45): f"opacity:{opacity};transform:scale(1.13)",
+        restore_at: "opacity:.90;transform:scale(.67);animation-timing-function:ease-out",
+        restore_at + 145: "opacity:0;transform:scale(1.8)",
+        duration: "opacity:0;transform:scale(1.8)",
+    }, duration)
+    return css + (
+        ".rf-combo-charge{fill:none;stroke:var(--cs);stroke-width:2.5px;"
+        "transform-box:fill-box;transform-origin:center;"
+        f"animation:rf-combo-charge {duration}ms linear infinite}}"
+    )
+
+
+def completion_flash(root, origin, radius, end, restore_at, wave_time, duration, charge):
     effects = root.find(f"{SVG}g[@class='rf-effects']")
     x, y = origin
     css = []
-    for index, (delay, peak) in enumerate(((0, ".79"), (58, ".35"))):
+    strength = charge[1] if charge else 0
+    for index, (delay, peak) in enumerate(((0, D(".79")), (58, D(".35")))):
         name = f"rf-final-ring-{index}"
         start = restore_at + delay
         finish = start + wave_time
@@ -576,14 +620,14 @@ def completion_flash(root, origin, radius, end, restore_at, wave_time, duration)
         css.append(render(name, {
             D(0): "opacity:0;transform:scale(0)",
             start: "opacity:0;transform:scale(0)",
-            start + wave_time / 10: f"opacity:{peak};transform:scale({radius / 10})",
+            start + wave_time / 10: f"opacity:{min(D(1), peak + D('.045') * strength)};transform:scale({radius / 10})",
             finish: f"opacity:.20;transform:scale({radius})",
             finish + 120: f"opacity:0;transform:scale({radius + 28})",
             duration: f"opacity:0;transform:scale({radius + 28})",
         }, duration))
         css.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
     css.append(
-        ".rf-final-ring{fill:none;stroke:var(--cs);stroke-width:1.5px;"
+        f".rf-final-ring{{fill:none;stroke:var(--cs);stroke-width:{D('1.5') + D('.22') * strength}px;"
         "transform-box:fill-box;transform-origin:center}"
     )
 
@@ -710,14 +754,16 @@ def add_effects(root, cells, segments, style):
         segment.set("opacity", f"{opacity:.3f}")
     segments[0].set("class", f"{segments[0].get('class')} rf-head")
     css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
-    css += contribution_pulses(
-        root, cells, frames, restore_starts, timeline, gaps[-1], first_cell, end, duration
+    pulses, charge = contribution_pulses(
+        root, cells, frames, restore_starts, timeline, gaps[-1], first_cell, end, restore_at, duration
     )
+    css += pulses
     arrival = tail_arrival(timeline, first_cell, gaps[-1])
     css += opening_accents(
         root, cells, segments[0], head_track, tail, updated[tracks[-1]], first_cell, arrival, duration
     )
-    css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration)
+    css += combo_handoff(root, segments[0], head_track, charge, end, restore_at, duration)
+    css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration, charge)
     css += collision_effect(root, center_x, wall, impact, burst, duration)
     style.text = css + static_view(consumed, frames)
 
