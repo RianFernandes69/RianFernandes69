@@ -36,7 +36,7 @@ def static_view(consumed, frames):
     return (
         "@media(prefers-reduced-motion:reduce){"
         "svg *{animation:none!important}"
-        ".rf-snake,.rf-impact,.rf-sparks,.rf-pulses,.rf-effects{display:none}"
+        ".rf-snake,.rf-impact,.rf-sparks,.rf-pulses,.rf-effects,.rf-wall-flash,.rf-wall-reflection{display:none}"
         + colors + "}"
     )
 
@@ -98,12 +98,14 @@ def round_corners(frames):
         follow = min((right - turn) / 3, D(56))
         start = tuple(p - v * lead / (turn - left) for p, v in zip(corner, enter))
         finish = tuple(p + v * follow / (right - turn) for p, v in zip(corner, leave))
+        first_control = tuple(a + D(".78") * (b - a) for a, b in zip(start, corner))
+        last_control = tuple(a + D(".78") * (b - a) for a, b in zip(finish, corner))
         del result[turn]
-        for step in range(7):
-            blend = D(step) / 6
+        for step in range(9):
+            blend = D(step) / 8
             prev = 1 - blend
-            point = tuple(prev * prev * a + 2 * prev * blend * b + blend * blend * c
-                          for a, b, c in zip(start, corner, finish))
+            point = tuple(prev ** 3 * a + 3 * prev ** 2 * blend * b + 3 * prev * blend ** 2 * c + blend ** 3 * d
+                          for a, b, c, d in zip(start, first_control, last_control, finish))
             result[turn - lead + (lead + follow) * blend] = translate(*point)
     return dict(sorted(result.items()))
 
@@ -314,6 +316,37 @@ def collision_effect(root, x, top, impact, burst, duration):
         "class": "rf-impact rf-ripple", "cx": str(x), "cy": str(top), "r": "8",
     })
     css += ".rf-ripple{stroke-width:.8px;stroke-opacity:.64;animation-delay:55ms}"
+    wall = ET.SubElement(root, SVG + "g", {"class": "rf-wall-flash", "aria-hidden": "true"})
+    for offset, width in ((D(0), "2.3"), (D(2), ".8")):
+        ET.SubElement(wall, SVG + "line", {
+            "x1": str(x - 14), "x2": str(x + 14), "y1": str(top + offset),
+            "y2": str(top + offset), "stroke-width": width,
+        })
+    css += render("rf-wall-flash", {
+        D(0): "opacity:0;transform:scaleX(.3)",
+        impact: "opacity:0;transform:scaleX(.3)",
+        impact + 42: "opacity:.78;transform:scaleX(1);animation-timing-function:ease-out",
+        burst + 170: "opacity:0;transform:scaleX(2.5)",
+        duration: "opacity:0;transform:scaleX(2.5)",
+    }, duration)
+    css += (
+        ".rf-wall-flash{stroke:var(--cs);stroke-linecap:round;transform-box:fill-box;"
+        f"transform-origin:center;animation:rf-wall-flash {duration}ms linear infinite}}"
+    )
+    ET.SubElement(root, SVG + "ellipse", {
+        "class": "rf-wall-reflection", "cx": str(x), "cy": str(top + 5), "rx": "7", "ry": "3",
+    })
+    css += render("rf-wall-reflection", {
+        D(0): "opacity:0;" + translate(0, 0),
+        impact: "opacity:0;" + translate(0, 0),
+        impact + 58: "opacity:.47;animation-timing-function:ease-out;" + translate(0, 4),
+        burst + 190: "opacity:0;" + translate(0, 21),
+        duration: "opacity:0;" + translate(0, 21),
+    }, duration)
+    css += (
+        f".rf-wall-reflection{{fill:none;stroke:var(--cs);stroke-width:1.15px;"
+        f"animation:rf-wall-reflection {duration}ms linear infinite}}"
+    )
 
     sparks = ET.SubElement(root, SVG + "g", {"class": "rf-sparks", "fill": "var(--cs)"})
     for index, (dx, dy) in enumerate(((-16, 1), (-12, 10), (-5, 14), (5, 14), (12, 10), (16, 1))):
@@ -407,7 +440,7 @@ def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, head
         launch = tuple(a + b for a, b in zip(rect_center(head), head_position))
         css.append(pulse_transfer(pulses, "rf-first-transfer", launch, center, start, time, duration, soft=True))
     css.append(collected_glow(pulses, collections, origin, restore_at, duration))
-    return "".join(css), charge
+    return "".join(css), charge, collections
 
 
 def collected_glow(pulses, collections, origin, wave_at, duration):
@@ -675,7 +708,35 @@ def wave_radius(origin, clip):
     return max(distance(origin, (x, y)) for x in (left, left + width) for y in (top, top + height))
 
 
-def combo_handoff(root, head, head_track, charge, end, restore_at, duration):
+def pulse_route(head, head_track, collections, origin, end, duration):
+    """Keep the travelling glow on the head's route, passing through each collected cell."""
+    center = rect_center(head)
+    anchors = {time: point for time, point in collections}
+    anchors[end] = origin
+    times = sorted(anchors)
+    corrections = {}
+    for time, point in anchors.items():
+        offset = coords(position(head_track, time))
+        corrections[time] = tuple(p - c - delta for p, c, delta in zip(point, center, offset))
+    steps = sorted(set(times) | {time for time in head_track if times[0] <= time < end})
+    path = {}
+    for time in steps:
+        if time in anchors:
+            path[time] = translate(*(p - c for p, c in zip(anchors[time], center)))
+            continue
+        right = bisect_left(times, time)
+        before, after = times[right - 1:right + 1]
+        fraction = (time - before) / (after - before)
+        offset = coords(position(head_track, time))
+        point = tuple(o + a + (b - a) * fraction
+                      for o, a, b in zip(offset, corrections[before], corrections[after]))
+        path[time] = translate(*point)
+    path[D(0)] = path[times[0]]
+    path[duration] = path[end]
+    return path
+
+
+def combo_handoff(root, head, head_track, charge, collections, origin, end, restore_at, duration):
     if not charge:
         return ""
     effects = root.find(f"{SVG}g[@class='rf-effects']")
@@ -684,9 +745,7 @@ def combo_handoff(root, head, head_track, charge, end, restore_at, duration):
     ET.SubElement(carrier, SVG + "circle", {
         "class": "rf-combo-charge", "cx": str(x), "cy": str(y), "r": "8",
     })
-    # Carry the final streak along the real path and stop it at the wave origin.
-    path = {time: value for time, value in head_track.items() if time <= end}
-    path[duration] = path[end]
+    path = pulse_route(head, head_track, collections, origin, end, duration)
     css = render("rf-combo-carrier", path, duration)
     css += f".rf-combo-carrier{{animation:rf-combo-carrier {duration}ms linear infinite}}"
     charge_frames = {
@@ -696,12 +755,15 @@ def combo_handoff(root, head, head_track, charge, end, restore_at, duration):
         duration: "opacity:0;transform:scale(1.8)",
     }
     marks = list(dict(charge).items())
-    previous = D(0)
+    previous = D(".24")
+    start = marks[0][0]
+    charge_frames[max(D(0), start - 30)] = "opacity:0;transform:scale(.8)"
     for index, (time, power) in enumerate(marks):
         next_mark = marks[index + 1][0] if index + 1 < len(marks) else restore_at
         peak = time + min(D(58), (next_mark - time) / 2)
-        low = D(".18") + D(".06") * power
-        high = D(".32") + D(".11") * power
+        progress = D(index + 1) / len(marks)
+        low = D(".24") + D(".27") * progress
+        high = min(D(".98"), low + D(".10") + D(".075") * power)
         charge_frames[time] = f"opacity:{previous:.3f};transform:scale(.92)"
         charge_frames[peak] = f"opacity:{high:.3f};transform:scale(1.22);animation-timing-function:ease-out"
         if peak + 135 < next_mark:
@@ -719,7 +781,7 @@ def completion_flash(root, origin, radius, end, restore_at, wave_time, duration,
     effects = root.find(f"{SVG}g[@class='rf-effects']")
     x, y = origin
     css = []
-    strength = charge[-1][1] if charge else 0
+    strength = max(charge[-1][1], max(power for _, power in charge) * D(".75")) if charge else 0
     for index, (delay, peak) in enumerate(((0, D(".98")), (58, D(".49")))):
         name = f"rf-final-ring-{index}"
         start = restore_at + delay
@@ -1041,7 +1103,7 @@ def add_effects(root, cells, segments, style):
         segment.set("opacity", f"{opacity:.3f}")
     segments[0].set("class", f"{segments[0].get('class')} rf-head")
     css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
-    pulses, charge = contribution_pulses(
+    pulses, charge, collections = contribution_pulses(
         root, cells, frames, restore_starts, timeline, gaps[-1], segments[0], head_track,
         first_cell, end, origin, restore_at, wave_time, duration
     )
@@ -1051,7 +1113,7 @@ def add_effects(root, cells, segments, style):
     )
     spawn, handoff = spawn_halo(root, segments[0], head_track, tail, updated[tracks[-1]], clip, first_cell, duration)
     css += spawn
-    css += combo_handoff(root, segments[0], head_track, charge, end, restore_at, duration)
+    css += combo_handoff(root, segments[0], head_track, charge, collections, origin, end, restore_at, duration)
     css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration, charge)
     css += continuous_restart(root, origin, tail, updated[tracks[-1]], first_cell, arrival, reset, duration)
     css += tail_spread(snake, segments, tracks, handoff, first_cell, arrival, duration)
