@@ -404,20 +404,25 @@ def combo_links(pulses, collections, restore_at, duration):
         "stroke-dasharray:1;opacity:0}",
     ]
     ordered = sorted(collections)
-    streak, charge = 0, None
+    streak = 0
+    power = D(1)
+    charge = [(ordered[0][0], power)] if ordered else []
     for (before, (x1, y1)), (after, (x2, y2)) in zip(ordered, ordered[1:]):
         if not 0 < after - before <= COMBO_GAP or abs(x2 - x1) + abs(y2 - y1) != CELL_STEP:
             streak = 0
+            power = max(D(1), power * D(".72"))
+            charge.append((after, power))
             continue
         streak += 1
-        charge = after, min(streak, 5)
+        power = min(D(5), max(power + D(".78"), D(1 + streak)))
+        charge.append((after, power))
         name = f"rf-combo-{len(combos)}"
         ET.SubElement(combos, SVG + "line", {
             "class": f"rf-combo {name}", "x1": str(x1), "y1": str(y1),
             "x2": str(x2), "y2": str(y2), "pathLength": "1",
         })
         start = max(before + 30, after - 115)
-        peak = D(".49") + D(".09") * charge[1]
+        peak = D(".49") + D(".09") * min(streak, 5)
         body = {
             after + 30: f"opacity:{peak};stroke-dashoffset:0",
             after + 190: f"opacity:{peak / 2};stroke-dashoffset:0;animation-timing-function:ease-out",
@@ -435,7 +440,7 @@ def combo_links(pulses, collections, restore_at, duration):
             **body,
             duration: "opacity:0;stroke-dashoffset:0",
         }, duration))
-        thickness = D("1.35") + D(".36") * charge[1]
+        thickness = D("1.35") + D(".36") * min(streak, 5)
         css.append(f".{name}{{stroke-width:{thickness}px;animation:{name} {duration}ms linear infinite}}")
     return "".join(css), charge
 
@@ -575,29 +580,38 @@ def wave_radius(origin, clip):
 
 
 def combo_handoff(root, head, head_track, charge, end, restore_at, duration):
-    if charge is None:
+    if not charge:
         return ""
-    start, strength = charge
     effects = root.find(f"{SVG}g[@class='rf-effects']")
     carrier = ET.SubElement(effects, SVG + "g", {"class": "rf-combo-carrier"})
     x, y = rect_center(head)
     ET.SubElement(carrier, SVG + "circle", {
-        "class": "rf-combo-charge", "cx": str(x), "cy": str(y), "r": str(6 + strength),
+        "class": "rf-combo-charge", "cx": str(x), "cy": str(y), "r": "8",
     })
     # Carry the final streak along the real path and stop it at the wave origin.
     path = {time: value for time, value in head_track.items() if time <= end}
     path[duration] = path[end]
     css = render("rf-combo-carrier", path, duration)
     css += f".rf-combo-carrier{{animation:rf-combo-carrier {duration}ms linear infinite}}"
-    opacity = D(".32") + D(".10") * strength
-    css += render("rf-combo-charge", {
+    charge_frames = {
         D(0): "opacity:0;transform:scale(.8)",
-        start: "opacity:0;transform:scale(.8)",
-        min(start + 105, end + 45): f"opacity:{opacity};transform:scale(1.13)",
         restore_at: "opacity:.90;transform:scale(.67);animation-timing-function:ease-out",
         restore_at + 145: "opacity:0;transform:scale(1.8)",
         duration: "opacity:0;transform:scale(1.8)",
-    }, duration)
+    }
+    marks = list(dict(charge).items())
+    previous = D(0)
+    for index, (time, power) in enumerate(marks):
+        next_mark = marks[index + 1][0] if index + 1 < len(marks) else restore_at
+        peak = time + min(D(58), (next_mark - time) / 2)
+        low = D(".18") + D(".06") * power
+        high = D(".32") + D(".11") * power
+        charge_frames[time] = f"opacity:{previous:.3f};transform:scale(.92)"
+        charge_frames[peak] = f"opacity:{high:.3f};transform:scale(1.22);animation-timing-function:ease-out"
+        if peak + 135 < next_mark:
+            charge_frames[peak + 135] = f"opacity:{low:.3f};transform:scale(1)"
+        previous = low
+    css += render("rf-combo-charge", charge_frames, duration)
     return css + (
         ".rf-combo-charge{fill:none;stroke:var(--cs);stroke-width:2.5px;"
         "transform-box:fill-box;transform-origin:center;"
@@ -609,7 +623,7 @@ def completion_flash(root, origin, radius, end, restore_at, wave_time, duration,
     effects = root.find(f"{SVG}g[@class='rf-effects']")
     x, y = origin
     css = []
-    strength = charge[1] if charge else 0
+    strength = charge[-1][1] if charge else 0
     for index, (delay, peak) in enumerate(((0, D(".79")), (58, D(".35")))):
         name = f"rf-final-ring-{index}"
         start = restore_at + delay
