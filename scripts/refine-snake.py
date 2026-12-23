@@ -36,7 +36,7 @@ def static_view(consumed, frames):
     return (
         "@media(prefers-reduced-motion:reduce){"
         "svg *{animation:none!important}"
-        ".rf-snake,.rf-impact,.rf-sparks,.rf-pulses,.rf-effects,.rf-wall-flash,.rf-wall-reflection{display:none}"
+        ".rf-snake,.rf-impact,.rf-sparks,.rf-pulses,.rf-effects,.rf-wall-flash{display:none}"
         + colors + "}"
     )
 
@@ -108,6 +108,35 @@ def round_corners(frames):
                           for a, b, c, d in zip(start, first_control, last_control, finish))
             result[turn - lead + (lead + follow) * blend] = translate(*point)
     return dict(sorted(result.items()))
+
+
+def slow_collection(frames, head, first, last, original):
+    """Stretch the eating phase, retaining the opening and easing both speed changes."""
+    span = last - first
+    if span <= 0:
+        return frames, last, original
+    ramp = min(D(220), span / 3)
+    stretch = D(".62")
+    added = stretch * (span - ramp)
+    track = frames[head]
+    for time in (first, first + ramp / 2, first + ramp, last - ramp, last - ramp / 2, last):
+        track[time] = position(track, time)
+
+    def retime(time):
+        elapsed = time - first
+        if elapsed <= 0:
+            return time
+        if elapsed < ramp:
+            return time + stretch * elapsed * elapsed / (2 * ramp)
+        if elapsed <= span - ramp:
+            return time + stretch * (elapsed - ramp / 2)
+        if elapsed < span:
+            return time + added - stretch * (span - elapsed) ** 2 / (2 * ramp)
+        return time + added
+
+    updated = {name: {retime(t): value for t, value in sorted(track.items())}
+               for name, track in frames.items()}
+    return updated, retime(last), retime(original)
 
 
 def return_path(head_frames, head, clip, end):
@@ -332,20 +361,6 @@ def collision_effect(root, x, top, impact, burst, duration):
     css += (
         ".rf-wall-flash{stroke:var(--cs);stroke-linecap:round;transform-box:fill-box;"
         f"transform-origin:center;animation:rf-wall-flash {duration}ms linear infinite}}"
-    )
-    ET.SubElement(root, SVG + "ellipse", {
-        "class": "rf-wall-reflection", "cx": str(x), "cy": str(top + 5), "rx": "7", "ry": "3",
-    })
-    css += render("rf-wall-reflection", {
-        D(0): "opacity:0;" + translate(0, 0),
-        impact: "opacity:0;" + translate(0, 0),
-        impact + 58: "opacity:.47;animation-timing-function:ease-out;" + translate(0, 4),
-        burst + 190: "opacity:0;" + translate(0, 21),
-        duration: "opacity:0;" + translate(0, 21),
-    }, duration)
-    css += (
-        f".rf-wall-reflection{{fill:none;stroke:var(--cs);stroke-width:1.15px;"
-        f"animation:rf-wall-reflection {duration}ms linear infinite}}"
     )
 
     sparks = ET.SubElement(root, SVG + "g", {"class": "rf-sparks", "fill": "var(--cs)"})
@@ -823,11 +838,11 @@ def completion_flash(root, origin, radius, end, restore_at, wave_time, duration,
     return "".join(css)
 
 
-def continuous_restart(root, origin, tail, tail_track, first_cell, arrival, reset, duration):
+def continuous_restart(root, wall_point, tail, tail_track, first_cell, arrival, impact, duration):
     effects = root.find(f"{SVG}g[@class='rf-effects']")
     center = rect_center(tail)
     finish = arrival + 220
-    x, y = origin
+    x, y = wall_point
     carrier = ET.SubElement(effects, SVG + "g", {"class": "rf-loop-carrier"})
     light = ET.SubElement(carrier, SVG + "g", {"class": "rf-loop-light"})
     ET.SubElement(light, SVG + "circle", {
@@ -836,7 +851,7 @@ def continuous_restart(root, origin, tail, tail_track, first_cell, arrival, rese
     ET.SubElement(light, SVG + "circle", {"cx": str(x), "cy": str(y), "r": "4"})
 
     def local(value):
-        return tuple(offset + base - source for offset, base, source in zip(coords(value), center, origin))
+        return tuple(offset + base - source for offset, base, source in zip(coords(value), center, wall_point))
 
     dx, dy = local(tail_track[D(0)])
     start = translate(dx, dy)
@@ -844,12 +859,19 @@ def continuous_restart(root, origin, tail, tail_track, first_cell, arrival, rese
     at_finish = translate(*local(position(tail_track, finish)))
     path.update({
         finish: at_finish + ";animation-timing-function:steps(1,end)",
-        reset - 285: translate(0, 0) + ";animation-timing-function:ease-in-out",
-        reset - 85: translate(dx * D(".18"), dy * D(".18")),
-        duration - 175: translate(dx * D(".78"), dy * D(".78")),
-        duration - 80: translate(dx * D(".94"), dy * D(".94")),
-        duration: start,
+        impact: translate(0, 0),
+        impact + 42: translate(0, 0),
     })
+    # A single halo peels away from the wall and reaches the tail at the seam.
+    departure = impact + 42
+    for step in range(1, 13):
+        fraction = D(step) / 12
+        t = fraction * fraction * (3 - 2 * fraction)
+        remaining = 1 - t
+        x = 3 * remaining * t * t * dx + t ** 3 * dx
+        y = 3 * remaining ** 2 * t * 18 + 3 * remaining * t * t * (dy + 15) + t ** 3 * dy
+        path[departure + (duration - departure) * fraction] = translate(x, y)
+    path[duration] = start
     css = render("rf-loop-carrier", path, duration)
     css += f".rf-loop-carrier{{animation:rf-loop-carrier {duration}ms linear infinite}}"
 
@@ -861,8 +883,8 @@ def continuous_restart(root, origin, tail, tail_track, first_cell, arrival, rese
         first_cell: "opacity:.34;transform:scale(.91);animation-timing-function:ease-out",
         arrival: "opacity:.56;transform:scale(1.18);animation-timing-function:ease-out",
         finish: "opacity:0;transform:scale(1.6)",
-        reset - 285: "opacity:0;transform:scale(.72);animation-timing-function:ease-in-out",
-        reset - 85: "opacity:.56;transform:scale(.93)",
+        impact: "opacity:0;transform:scale(.72);animation-timing-function:ease-out",
+        impact + 58: "opacity:.73;transform:scale(1.13);animation-timing-function:ease-in-out",
         duration - 175: "opacity:.68;transform:scale(1.04)",
         duration: seam,
     }, duration)
@@ -987,6 +1009,30 @@ def spawn_halo(root, head, head_track, tail, tail_track, clip, first_cell, durat
     ), handoff
 
 
+def respawn_body(segments, tracks, duration):
+    css = []
+    for index, (segment, track) in enumerate(zip(segments, tracks)):
+        name = f"rf-respawn-{index}"
+        segment.set("class", f"{segment.get('class')} {name}")
+        strength = D(segment.get("opacity", "1"))
+        opacity = D(".42") if index == 0 else max(D(".07"), D(".20") - D(".035") * index)
+        seam = f"opacity:{opacity};scale:.74"
+        start = D(index * 55)
+        css.append(render(name, {
+            D(0): seam,
+            start: seam + ";animation-timing-function:ease-out",
+            start + 140: f"opacity:{strength * D('.86')};scale:1.035;animation-timing-function:ease-in-out",
+            start + 240: f"opacity:{strength};scale:1",
+            duration - 225: f"opacity:{strength};scale:1;animation-timing-function:ease-in-out",
+            duration: seam,
+        }, duration))
+        css.append(
+            f".{name}{{transform-box:fill-box;transform-origin:center;"
+            f"animation:{track} {duration}ms linear infinite,{name} {duration}ms linear infinite}}"
+        )
+    return "".join(css)
+
+
 def add_effects(root, cells, segments, style):
     source = style.text or ""
     durations = {name: D(ms) for _, name, ms in DURATION.findall(source)}
@@ -1014,6 +1060,7 @@ def add_effects(root, cells, segments, style):
         default=D(240),
     )
     end = max(max(time for time in frames[name] if time < original) for name in consumed)
+    frames, end, original = slow_collection(frames, tracks[0], first_cell, end, original)
     _, snake = clipped_group(root, cells, segments)
     clip = root.find(f"{SVG}defs/{SVG}clipPath/{SVG}rect")
     path, impact, center_x, wall = return_path(frames[tracks[0]], segments[0], clip, end)
@@ -1089,13 +1136,13 @@ def add_effects(root, cells, segments, style):
         css += f".{envelope}{{animation:{envelope} {duration}ms linear infinite}}"
 
     css += render("rf-fade", {
-        D(0): "opacity:.12;animation-timing-function:ease-in-out",
+        D(0): "opacity:.26;animation-timing-function:ease-in-out",
         D(125): "opacity:.57;animation-timing-function:ease-out",
         D(265): "opacity:1",
         impact - 35: "opacity:1;animation-timing-function:ease-out",
         burst + 210: "opacity:0",
         duration - 105: "opacity:0;animation-timing-function:ease-in-out",
-        duration: "opacity:.12",
+        duration: "opacity:.26",
     }, duration)
     css += f".rf-snake{{animation:rf-fade {duration}ms linear infinite}}"
     for index, segment in enumerate(segments[1:], 1):
@@ -1103,6 +1150,7 @@ def add_effects(root, cells, segments, style):
         segment.set("opacity", f"{opacity:.3f}")
     segments[0].set("class", f"{segments[0].get('class')} rf-head")
     css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
+    css += respawn_body(segments, tracks, duration)
     pulses, charge, collections = contribution_pulses(
         root, cells, frames, restore_starts, timeline, gaps[-1], segments[0], head_track,
         first_cell, end, origin, restore_at, wave_time, duration
@@ -1115,7 +1163,9 @@ def add_effects(root, cells, segments, style):
     css += spawn
     css += combo_handoff(root, segments[0], head_track, charge, collections, origin, end, restore_at, duration)
     css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration, charge)
-    css += continuous_restart(root, origin, tail, updated[tracks[-1]], first_cell, arrival, reset, duration)
+    css += continuous_restart(
+        root, (center_x, wall + 5), tail, updated[tracks[-1]], first_cell, arrival, impact, duration
+    )
     css += tail_spread(snake, segments, tracks, handoff, first_cell, arrival, duration)
     css += head_focus(snake, segments[0], tracks[0], handoff, len(segments), first_cell, duration)
     css += collision_effect(root, center_x, wall, impact, burst, duration)
