@@ -333,7 +333,7 @@ def collision_effect(root, x, top, impact, burst, duration):
     return css
 
 
-def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, first_cell, end, restore_at, duration):
+def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, first_cell, end, origin, restore_at, duration):
     pulses = ET.Element(SVG + "g", {"class": "rf-pulses", "aria-hidden": "true"})
     snake_layer = root.find(f"{SVG}g[@clip-path]")
     root.insert(list(root).index(snake_layer), pulses)
@@ -393,7 +393,36 @@ def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, firs
         css.append(f".{echo}{{animation:{echo} {duration}ms linear infinite}}")
     links, charge = combo_links(pulses, collections, restore_at, duration)
     css.append(links)
+    css.append(collected_glow(pulses, collections, origin, restore_at, duration))
     return "".join(css), charge
+
+
+def collected_glow(pulses, collections, origin, wave_at, duration):
+    lights = ET.Element(SVG + "g", {"class": "rf-collected-lights", "clip-path": "url(#rf-grid-clip)"})
+    pulses.insert(0, lights)
+    css = [".rf-collected-light{fill:var(--cs);opacity:0}"]
+    for index, (eaten, (x, y)) in enumerate(collections):
+        name = f"rf-collected-{index}"
+        ET.SubElement(lights, SVG + "circle", {
+            "class": f"rf-collected-light {name}", "cx": str(x), "cy": str(y), "r": "1.7",
+        })
+        dx, dy = origin[0] - x, origin[1] - y
+        wait = max(D(0), D(105) - distance((x, y), origin) / 7)
+        depart = min(wave_at - 40, max(eaten + 110, wave_at - 510 + wait))
+        lit = min(eaten + 115, depart)
+        home = translate(0, 0)
+        target = translate(dx, dy)
+        css.append(render(name, {
+            D(0): "opacity:0;" + home,
+            eaten: "opacity:0;animation-timing-function:ease-out;" + home,
+            lit: "opacity:.28;" + home,
+            depart: "opacity:.28;animation-timing-function:cubic-bezier(.45,0,.7,1);" + home,
+            wave_at: "opacity:.46;animation-timing-function:ease-out;" + target,
+            wave_at + 85: "opacity:0;" + target,
+            duration: "opacity:0;" + target,
+        }, duration))
+        css.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
+    return "".join(css)
 
 
 def combo_links(pulses, collections, restore_at, duration):
@@ -747,7 +776,13 @@ def add_effects(root, cells, segments, style):
     wave_time = max(D(MIN_WAVE_TIME), burst - restore_at + 180)
     reset = restore_at + wave_time + RESTORE
     duration = reset + REAPPEAR
-    origin = tuple(a + b for a, b in zip(rect_center(segments[0]), coords(position(frames[tracks[0]], end))))
+    head_at_end = tuple(a + b for a, b in zip(rect_center(segments[0]), coords(position(frames[tracks[0]], end))))
+    last_cells = (
+        tuple(D(cell.get(axis)) + D(CELL_SIZE) / 2 for axis in ("x", "y"))
+        for cell in cells
+        if len(cell.get("class", "").split()) > 1 and end in frames[cell.get("class").split()[1]]
+    )
+    origin = min(last_cells, key=lambda point: distance(head_at_end, point), default=head_at_end)
     radius = wave_radius(origin, clip)
     head_track = movement(round_corners(frames[tracks[0]]), rounded_path, end, impact, reset, duration)
     route, timeline, gaps = shared_route(head_track, frames, tracks, segments, impact)
@@ -821,7 +856,7 @@ def add_effects(root, cells, segments, style):
     segments[0].set("class", f"{segments[0].get('class')} rf-head")
     css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
     pulses, charge = contribution_pulses(
-        root, cells, frames, restore_starts, timeline, gaps[-1], first_cell, end, restore_at, duration
+        root, cells, frames, restore_starts, timeline, gaps[-1], first_cell, end, origin, restore_at, duration
     )
     css += pulses
     css += opening_accents(
