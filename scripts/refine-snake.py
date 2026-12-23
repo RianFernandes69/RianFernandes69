@@ -402,10 +402,10 @@ def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, head
     css.append(links)
     if collections:
         time, center = min(collections)
-        start = max(D(0), time - 92)
+        start = first_release(time)
         head_position = coords(position(head_track, start))
         launch = tuple(a + b for a, b in zip(rect_center(head), head_position))
-        css.append(pulse_transfer(pulses, "rf-first-transfer", launch, center, start, time, duration))
+        css.append(pulse_transfer(pulses, "rf-first-transfer", launch, center, start, time, duration, soft=True))
     css.append(collected_glow(pulses, collections, origin, restore_at, duration))
     return "".join(css), charge
 
@@ -514,21 +514,25 @@ def combo_links(pulses, collections, restore_at, duration):
     return "".join(css), charge
 
 
-def pulse_transfer(layer, name, origin, target, start, arrival, duration):
+def first_release(first_cell):
+    return max(D(0), first_cell - 155)
+
+
+def pulse_transfer(layer, name, origin, target, start, arrival, duration, *, soft=False):
     x, y = origin
     dx, dy = (b - a for a, b in zip(origin, target))
     ET.SubElement(layer, SVG + "circle", {
-        "class": f"rf-transfer {name}", "cx": str(x), "cy": str(y), "r": "2.15",
+        "class": f"rf-transfer {name}", "cx": str(x), "cy": str(y), "r": "2.8" if soft else "2.15",
     })
     home = translate(0, 0)
     destination = translate(dx, dy)
     mid = (start + arrival) / 2
     css = render(name, {
         D(0): "opacity:0;" + home,
-        start: "opacity:.12;animation-timing-function:ease-out;" + home,
-        mid: "opacity:.87;" + translate(dx / 2, dy / 2),
-        arrival: "opacity:.95;animation-timing-function:ease-out;" + destination,
-        arrival + 95: "opacity:0;" + destination,
+        start: f"opacity:{'.28' if soft else '.12'};animation-timing-function:ease-out;" + home,
+        mid: f"opacity:{'.60' if soft else '.87'};" + translate(dx / 2, dy / 2),
+        arrival: f"opacity:{'.79' if soft else '.95'};animation-timing-function:ease-out;" + destination,
+        arrival + (155 if soft else 95): "opacity:0;" + destination,
         duration: "opacity:0;" + destination,
     }, duration)
     return css + (
@@ -835,6 +839,32 @@ def tail_spread(snake, segments, tracks, handoff, first_cell, arrival, duration)
     return "".join(css)
 
 
+def head_focus(snake, head, track, handoff, segment_count, first_cell, duration):
+    release = first_release(first_cell)
+    gather = min(handoff + 35 + 95 * (segment_count - 1), release - 90)
+    if gather < 0:
+        return ""
+    carrier = ET.SubElement(snake, SVG + "g", {"class": "rf-head-focus-carrier", "aria-hidden": "true"})
+    x, y = rect_center(head)
+    ET.SubElement(carrier, SVG + "circle", {
+        "class": "rf-head-focus", "cx": str(x), "cy": str(y), "r": "5.4",
+    })
+    css = render("rf-head-focus", {
+        D(0): "opacity:0;transform:scale(1.25)",
+        gather: "opacity:0;transform:scale(1.25);animation-timing-function:ease-out",
+        min(gather + 160, release - 36): "opacity:.66;transform:scale(.88)",
+        release: "opacity:.48;transform:scale(.62);animation-timing-function:ease-in-out",
+        first_cell - 35: "opacity:0;transform:scale(.36)",
+        duration: "opacity:0;transform:scale(.36)",
+    }, duration)
+    return css + (
+        f".rf-head-focus-carrier{{animation:{track} {duration}ms linear infinite}}"
+        ".rf-head-focus{fill:none;stroke:#fff;stroke-width:1.05px;"
+        "transform-box:fill-box;transform-origin:center;"
+        f"animation:rf-head-focus {duration}ms linear infinite}}"
+    )
+
+
 def trail_feed(first_cell, arrival, duration):
     return render("rf-trail-feed", {
         D(0): "stroke-opacity:.31",
@@ -1025,6 +1055,7 @@ def add_effects(root, cells, segments, style):
     css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration, charge)
     css += continuous_restart(root, origin, tail, updated[tracks[-1]], first_cell, arrival, reset, duration)
     css += tail_spread(snake, segments, tracks, handoff, first_cell, arrival, duration)
+    css += head_focus(snake, segments[0], tracks[0], handoff, len(segments), first_cell, duration)
     css += collision_effect(root, center_x, wall, impact, burst, duration)
     style.text = css + static_view(consumed, frames)
 
