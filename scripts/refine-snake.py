@@ -425,6 +425,46 @@ def cycle_accents(root, clip, head, head_track, first_cell, restore_at, reset, d
     return css
 
 
+def completion_flash(root, head, head_track, end, duration):
+    effects = root.find(f"{SVG}g[@class='rf-effects']")
+    x, y = (a + b for a, b in zip(rect_center(head), coords(position(head_track, end))))
+    css = []
+    for index, (delay, radius, peak) in enumerate(((0, "7", ".82"), (58, "10", ".43"))):
+        name = f"rf-final-ring-{index}"
+        start = end + delay
+        ET.SubElement(effects, SVG + "circle", {
+            "class": f"rf-final-ring {name}", "cx": str(x), "cy": str(y), "r": radius,
+        })
+        css.append(render(name, {
+            D(0): "opacity:0;transform:scale(.72)",
+            start: "opacity:0;transform:scale(.72)",
+            start + 38: f"opacity:{peak};transform:scale(1.15);animation-timing-function:ease-out",
+            start + 370: "opacity:0;transform:scale(2.8)",
+            duration: "opacity:0;transform:scale(2.8)",
+        }, duration))
+        css.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
+    css.append(
+        ".rf-final-ring{fill:none;stroke:var(--cs);stroke-width:1.5px;"
+        "transform-box:fill-box;transform-origin:center}"
+    )
+
+    for index, (dx, dy) in enumerate(((-22, -9), (-16, 13), (-3, -22), (6, 19), (17, -14), (23, 5))):
+        name = f"rf-final-spark-{index}"
+        ET.SubElement(effects, SVG + "rect", {
+            "class": name, "x": str(x - 1), "y": str(y - 1),
+            "width": "2", "height": "2", "rx": ".5", "fill": "var(--cs)",
+        })
+        css.append(render(name, {
+            D(0): "opacity:0;" + translate(0, 0),
+            end: "opacity:0;" + translate(0, 0),
+            end + 46: "opacity:.85;animation-timing-function:ease-out;" + translate(D(dx) / 4, D(dy) / 4),
+            end + 300: "opacity:0;" + translate(dx, dy),
+            duration: "opacity:0;" + translate(dx, dy),
+        }, duration))
+        css.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
+    return "".join(css)
+
+
 def add_effects(root, cells, segments, style):
     source = style.text or ""
     durations = {name: D(ms) for _, name, ms in DURATION.findall(source)}
@@ -519,13 +559,13 @@ def add_effects(root, cells, segments, style):
         css += f".{envelope}{{animation:{envelope} {duration}ms linear infinite}}"
 
     css += render("rf-fade", {
-        D(0): "opacity:.18;animation-timing-function:ease-out",
-        D(100): "opacity:.66;animation-timing-function:ease-out",
-        D(220): "opacity:1",
+        D(0): "opacity:.12;animation-timing-function:ease-in-out",
+        D(125): "opacity:.57;animation-timing-function:ease-out",
+        D(265): "opacity:1",
         impact - 35: "opacity:1;animation-timing-function:ease-out",
         burst + 210: "opacity:0",
-        duration - 150: "opacity:0;animation-timing-function:ease-in-out",
-        duration: "opacity:.18",
+        duration - 105: "opacity:0;animation-timing-function:ease-in-out",
+        duration: "opacity:.12",
     }, duration)
     css += f".rf-snake{{animation:rf-fade {duration}ms linear infinite}}"
     for index, segment in enumerate(segments[1:], 1):
@@ -535,6 +575,7 @@ def add_effects(root, cells, segments, style):
     css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
     css += contribution_pulses(root, cells, frames, restore_starts, end, duration)
     css += cycle_accents(root, clip, segments[0], head_track, first_cell, restore_at, reset, duration)
+    css += completion_flash(root, segments[0], head_track, end, duration)
     css += collision_effect(root, center_x, wall, impact, burst, duration)
     style.text = css + static_view(consumed, frames)
 
