@@ -369,8 +369,9 @@ def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, firs
             eaten + 45: "opacity:.65;transform:scale(1.1);animation-timing-function:ease-out",
             min(eaten + PULSE_LENGTH, restored): hidden_end,
             restored: hidden_start,
-            restored + 75: "opacity:.43;transform:scale(1.25);animation-timing-function:ease-out",
-            restored + 235: hidden_end,
+            restored + 65: "opacity:.44;transform:scale(1.20);animation-timing-function:ease-out",
+            restored + 195: "opacity:.19;transform:scale(1.55);animation-timing-function:ease-out",
+            restored + 350: hidden_end,
             duration: hidden_end,
         }, duration))
         css.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
@@ -621,9 +622,11 @@ def completion_flash(root, origin, radius, end, restore_at, wave_time, duration,
             D(0): "opacity:0;transform:scale(0)",
             start: "opacity:0;transform:scale(0)",
             start + wave_time / 10: f"opacity:{min(D(1), peak + D('.045') * strength)};transform:scale({radius / 10})",
-            finish: f"opacity:.20;transform:scale({radius})",
-            finish + 120: f"opacity:0;transform:scale({radius + 28})",
-            duration: f"opacity:0;transform:scale({radius + 28})",
+            start + wave_time * D(".42"): f"opacity:{peak * D('.73')};transform:scale({radius * D('.42')})",
+            start + wave_time * D(".74"): f"opacity:{peak * D('.40')};transform:scale({radius * D('.74')})",
+            finish: f"opacity:{peak * D('.15')};transform:scale({radius})",
+            finish + 220: f"opacity:0;transform:scale({radius + 45})",
+            duration: f"opacity:0;transform:scale({radius + 45})",
         }, duration))
         css.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
     css.append(
@@ -646,6 +649,24 @@ def completion_flash(root, origin, radius, end, restore_at, wave_time, duration,
         }, duration))
         css.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
     return "".join(css)
+
+
+def restart_glow(snake, echo, movement_name, duration):
+    glow = deepcopy(echo)
+    glow.set("class", "rf-restart-trace")
+    snake.insert(0, glow)
+    css = render("rf-restart-glow", {
+        D(0): "opacity:.42;stroke-width:1.5px;animation-timing-function:ease-out",
+        D(80): "opacity:.49;stroke-width:1.15px;animation-timing-function:ease-out",
+        D(260): "opacity:0;stroke-width:.7px",
+        duration - 145: "opacity:0;stroke-width:.7px;animation-timing-function:ease-in-out",
+        duration: "opacity:.42;stroke-width:1.5px",
+    }, duration)
+    return css + (
+        ".rf-restart-trace{fill:none;stroke:var(--cs);"
+        f"animation:{movement_name} {duration}ms linear infinite,"
+        f"rf-restart-glow {duration}ms linear infinite}}"
+    )
 
 
 def add_effects(root, cells, segments, style):
@@ -729,6 +750,7 @@ def add_effects(root, cells, segments, style):
         css += f".{name}{{fill:var(--cs);opacity:{opacity};animation:{name} {duration}ms linear infinite}}"
         if index == 0:
             css += f".{name}{{stroke:#fff;stroke-opacity:.42;stroke-width:.65px}}"
+            css += restart_glow(snake, echo, name, duration)
         css += render(envelope, {
             D(0): "opacity:0",
             D(delay): "opacity:0;animation-timing-function:ease-out",
