@@ -24,6 +24,8 @@ MIN_WAVE_TIME = 780
 REAPPEAR = 470
 PULSE_LENGTH = D(280)
 CELL_SIZE = 12
+CELL_STEP = CELL_SIZE + 4
+COMBO_GAP = 275
 
 
 def static_view(consumed, frames):
@@ -340,6 +342,7 @@ def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, firs
         "transform-box:fill-box;transform-origin:center}",
         ".rf-tail-pulse{stroke-width:.85px}",
     ]
+    collections = []
     for cell in cells:
         classes = cell.get("class").split()
         if len(classes) == 1:
@@ -349,10 +352,11 @@ def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, firs
         eaten = next((time for time, value in track.items() if value != first_color), None)
         if eaten is None or eaten > end:
             continue
+        center = tuple(D(cell.get(axis)) + D(CELL_SIZE) / 2 for axis in ("x", "y"))
+        collections.append((eaten, center))
         name = f"rf-pulse-{len(pulses)}"
         geometry = {
-            "cx": str(D(cell.get("x")) + CELL_SIZE / D(2)),
-            "cy": str(D(cell.get("y")) + CELL_SIZE / D(2)),
+            "cx": str(center[0]), "cy": str(center[1]),
             "r": "3",
         }
         ET.SubElement(pulses, SVG + "circle", {"class": f"rf-pulse {name}", **geometry})
@@ -386,6 +390,40 @@ def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, firs
             duration: "opacity:0;transform:scale(2.45)",
         }, duration))
         css.append(f".{echo}{{animation:{echo} {duration}ms linear infinite}}")
+    css.append(combo_links(pulses, collections, duration))
+    return "".join(css)
+
+
+def combo_links(pulses, collections, duration):
+    combos = ET.Element(SVG + "g", {"class": "rf-combos", "clip-path": "url(#rf-grid-clip)"})
+    pulses.insert(0, combos)
+    css = [
+        ".rf-combo{fill:none;stroke:var(--cs);stroke-width:1.8px;stroke-linecap:round;"
+        "stroke-dasharray:1;opacity:0}",
+    ]
+    ordered = sorted(collections)
+    streak = 0
+    for (before, (x1, y1)), (after, (x2, y2)) in zip(ordered, ordered[1:]):
+        if not 0 < after - before <= COMBO_GAP or abs(x2 - x1) + abs(y2 - y1) != CELL_STEP:
+            streak = 0
+            continue
+        streak += 1
+        name = f"rf-combo-{len(combos)}"
+        ET.SubElement(combos, SVG + "line", {
+            "class": f"rf-combo {name}", "x1": str(x1), "y1": str(y1),
+            "x2": str(x2), "y2": str(y2), "pathLength": "1",
+        })
+        start = max(before + 30, after - 115)
+        peak = D(".46") + D(".09") * min(streak, 4)
+        css.append(render(name, {
+            D(0): "opacity:0;stroke-dashoffset:1",
+            start: "opacity:0;stroke-dashoffset:1;animation-timing-function:ease-out",
+            after + 30: f"opacity:{peak};stroke-dashoffset:0",
+            after + 190: f"opacity:{peak / 2};stroke-dashoffset:0;animation-timing-function:ease-out",
+            after + 460: "opacity:0;stroke-dashoffset:0",
+            duration: "opacity:0;stroke-dashoffset:0",
+        }, duration))
+        css.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
     return "".join(css)
 
 
