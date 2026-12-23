@@ -372,7 +372,24 @@ def contribution_pulses(root, cells, frames, restore_starts, end, duration):
     return "".join(css)
 
 
-def opening_accents(root, cells, head, head_track, first_cell, duration):
+def tail_arrival(timeline, first_cell, gap):
+    times, lengths = zip(*timeline)
+    index = max(0, bisect_right(times, first_cell) - 1)
+    target = lengths[index]
+    if index + 1 < len(times):
+        fraction = (first_cell - times[index]) / (times[index + 1] - times[index])
+        target += (lengths[index + 1] - target) * fraction
+    target += gap
+    index = bisect_left(lengths, target)
+    if index >= len(lengths):
+        return times[-1]
+    if index == 0 or lengths[index] == target:
+        return times[index]
+    fraction = (target - lengths[index - 1]) / (lengths[index] - lengths[index - 1])
+    return times[index - 1] + (times[index] - times[index - 1]) * fraction
+
+
+def opening_accents(root, cells, head, head_track, tail, tail_track, first_cell, arrival, duration):
     effects = ET.Element(SVG + "g", {
         "class": "rf-effects", "clip-path": "url(#rf-grid-clip)", "aria-hidden": "true",
     })
@@ -404,9 +421,9 @@ def opening_accents(root, cells, head, head_track, first_cell, duration):
     x, y = (
         a + b for a, b in zip(center, coords(position(head_track, first_cell).split(";", 1)[0]))
     )
-    for index, delay in enumerate((0, 70)):
+    # The first ring fires on contact and the softer echo overlaps the arrival of the tail.
+    for index, start in enumerate((first_cell, max(first_cell + 70, arrival - 60))):
         name = f"rf-first-ring-{index}"
-        start = first_cell + delay
         ET.SubElement(effects, SVG + "circle", {
             "class": name, "cx": str(x), "cy": str(y), "r": "6",
         })
@@ -422,11 +439,11 @@ def opening_accents(root, cells, head, head_track, first_cell, duration):
             "transform-box:fill-box;transform-origin:center;"
             f"animation:{name} {duration}ms linear infinite}}"
         )
-    css += opening_tiles(effects, cells, center, head_track, first_cell, duration)
+    css += opening_tiles(effects, cells, rect_center(tail), tail_track, first_cell, arrival, duration)
     return css
 
 
-def opening_tiles(effects, cells, center, head_track, first_cell, duration):
+def opening_tiles(effects, cells, center, tail_track, first_cell, arrival, duration):
     empty = [
         (D(cell.get("x")), D(cell.get("y")))
         for cell in cells if len(cell.get("class", "").split()) == 1
@@ -434,8 +451,8 @@ def opening_tiles(effects, cells, center, head_track, first_cell, duration):
     top_row = min(D(cell.get("y")) for cell in cells)
     visited = set()
     styles = []
-    for time, point in sample_opening(head_track, first_cell):
-        if time >= first_cell:
+    for time, point in sample_opening(tail_track, arrival):
+        if time >= arrival:
             break
         x, y = (a + b for a, b in zip(center, point))
         # The opening path can run above the grid. Let the row below catch that light.
@@ -449,11 +466,13 @@ def opening_tiles(effects, cells, center, head_track, first_cell, duration):
                 "class": f"rf-opening-tile {name}", "x": str(left + 1), "y": str(top + 1),
                 "width": str(CELL_SIZE - 2), "height": str(CELL_SIZE - 2), "rx": "2",
             })
+            finish = min(time + 430, arrival + 190)
+            peak = ".72" if time >= first_cell else ".62"
             styles.append(render(name, {
                 D(0): "opacity:0",
                 time: "opacity:0",
-                time + 85: "opacity:.62;animation-timing-function:ease-out",
-                time + 430: "opacity:0",
+                time + 85: f"opacity:{peak};animation-timing-function:ease-out",
+                finish: "opacity:0",
                 duration: "opacity:0",
             }, duration))
             styles.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
@@ -464,10 +483,10 @@ def opening_tiles(effects, cells, center, head_track, first_cell, duration):
     )
 
 
-def sample_opening(head_track, first_cell):
-    points = sorted(head_track.items())
+def sample_opening(track, until):
+    points = sorted(track.items())
     for (start, before), (end, after) in zip(points, points[1:]):
-        if start >= first_cell:
+        if start >= until:
             break
         a, b = coords(before), coords(after.split(";", 1)[0])
         steps = max(1, int(distance(a, b) / 6) + 1)
@@ -637,7 +656,10 @@ def add_effects(root, cells, segments, style):
     segments[0].set("class", f"{segments[0].get('class')} rf-head")
     css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
     css += contribution_pulses(root, cells, frames, restore_starts, end, duration)
-    css += opening_accents(root, cells, segments[0], head_track, first_cell, duration)
+    arrival = tail_arrival(timeline, first_cell, gaps[-1])
+    css += opening_accents(
+        root, cells, segments[0], head_track, tail, updated[tracks[-1]], first_cell, arrival, duration
+    )
     css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration)
     css += collision_effect(root, center_x, wall, impact, burst, duration)
     style.text = css + static_view(consumed, frames)
