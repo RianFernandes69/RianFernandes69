@@ -434,10 +434,10 @@ def opening_tiles(effects, cells, center, head_track, first_cell, duration):
     top_row = min(D(cell.get("y")) for cell in cells)
     visited = set()
     styles = []
-    for time, value in sorted(head_track.items()):
+    for time, point in sample_opening(head_track, first_cell):
         if time >= first_cell:
             break
-        x, y = (a + b for a, b in zip(center, coords(value)))
+        x, y = (a + b for a, b in zip(center, point))
         # The opening path can run above the grid. Let the row below catch that light.
         y = max(y, top_row + D(CELL_SIZE) / 2)
         for left, top in empty:
@@ -462,6 +462,20 @@ def opening_tiles(effects, cells, center, head_track, first_cell, duration):
         ".rf-opening-tile{opacity:0;fill:none;stroke:var(--cs);stroke-width:1.15px}"
         + "".join(styles)
     )
+
+
+def sample_opening(head_track, first_cell):
+    points = sorted(head_track.items())
+    for (start, before), (end, after) in zip(points, points[1:]):
+        if start >= first_cell:
+            break
+        a, b = coords(before), coords(after.split(";", 1)[0])
+        steps = max(1, int(distance(a, b) / 6) + 1)
+        for index in range(steps):
+            fraction = D(index) / steps
+            yield start + (end - start) * fraction, tuple(
+                x + (y - x) * fraction for x, y in zip(a, b)
+            )
 
 
 def distance(a, b):
