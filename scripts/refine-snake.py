@@ -149,6 +149,7 @@ def movement(frames, path, end, impact, reset, duration, lag=0, delay=0):
     result[impact] += ";animation-timing-function:steps(1,end)"
     result[reset] = result[0]
     result[duration] = result[0]
+    result[D(0)] += ";animation-timing-function:cubic-bezier(.4,0,.7,1)"
     return result
 
 
@@ -362,20 +363,33 @@ def add_effects(root, cells, segments, style):
     tail = segments[-1]
     for index, (delay, opacity, factor) in enumerate(TRAIL):
         name = f"rf-trail-{index}"
+        envelope = f"rf-echo-{index}"
         echo = deepcopy(tail)
         echo.set("class", name)
         taper(echo, D(factor))
-        snake.insert(0, echo)
+        wrapper = ET.Element(SVG + "g", {"class": envelope})
+        wrapper.append(echo)
+        snake.insert(0, wrapper)
         trace = movement(snake_frames[tracks[-1]], rounded_path, end, impact, reset, duration, lags[tracks[-1]], delay)
         css += render(name, trace, duration)
         css += f".{name}{{fill:var(--cs);opacity:{opacity};animation:{name} {duration}ms linear infinite}}"
+        css += render(envelope, {
+            D(0): "opacity:0",
+            D(delay): "opacity:0;animation-timing-function:ease-out",
+            D(delay + 130): "opacity:1",
+            impact - index * 45: "opacity:1;animation-timing-function:ease-in-out",
+            burst + 145 - index * 18: "opacity:0",
+            duration: "opacity:0",
+        }, duration)
+        css += f".{envelope}{{animation:{envelope} {duration}ms linear infinite}}"
 
     css += render("rf-fade", {
-        D(0): "opacity:1",
+        D(0): "opacity:.36;animation-timing-function:ease-out",
+        D(150): "opacity:1",
         burst: "opacity:1;animation-timing-function:ease-out",
         burst + 170: "opacity:0",
-        reset: "opacity:0;animation-timing-function:ease-in-out",
-        duration: "opacity:1",
+        duration - 185: "opacity:0;animation-timing-function:ease-in-out",
+        duration: "opacity:.36",
     }, duration)
     css += f".rf-snake{{animation:rf-fade {duration}ms linear infinite}}"
     for index, segment in enumerate(segments[1:], 1):
