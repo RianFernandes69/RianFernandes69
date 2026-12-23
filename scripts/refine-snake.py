@@ -776,27 +776,43 @@ def continuous_restart(root, origin, tail, tail_track, first_cell, arrival, rese
     )
 
 
-def tail_spread(snake, segments, tracks, duration):
+def tail_spread(snake, segments, tracks, first_cell, arrival, duration):
     css = [".rf-tail-spread{fill:none;stroke:var(--cs);stroke-width:1.4px}"]
-    for index, (segment, track) in enumerate(zip(reversed(segments[1:]), reversed(tracks[1:]))):
+    for index, (segment, track) in enumerate(zip(reversed(segments), reversed(tracks))):
         name = f"rf-tail-spread-{index}"
         clone = deepcopy(segment)
         clone.set("class", f"rf-tail-spread {name}")
         clone.attrib.pop("opacity", None)
         snake.append(clone)
         start = D(85 + 95 * index)
-        peak = D(".63") - min(D(".24"), D(".08") * index)
+        peak = D(".53") + D(".08") * min(index, 4)
+        carry = D(".14") + D(".05") * min(index, 4)
         css.append(render(name, {
             D(0): "opacity:0",
             start: "opacity:0;animation-timing-function:ease-out",
             start + 105: f"opacity:{peak};animation-timing-function:ease-in-out",
-            start + 340: "opacity:0",
+            start + 340: f"opacity:{carry}",
+            max(start + 340, first_cell): f"opacity:{carry};animation-timing-function:ease-out",
+            max(start + 435, arrival): f"opacity:{carry + D('.12')};animation-timing-function:ease-out",
+            max(start + 650, arrival + 215): "opacity:0",
             duration: "opacity:0",
         }, duration))
         css.append(
             f".{name}{{animation:{track} {duration}ms linear infinite,{name} {duration}ms linear infinite}}"
         )
     return "".join(css)
+
+
+def trail_feed(first_cell, arrival, duration):
+    return render("rf-trail-feed", {
+        D(0): "stroke-opacity:.31",
+        D(420): "stroke-opacity:.84;animation-timing-function:ease-out",
+        max(D(520), first_cell): "stroke-opacity:.62;animation-timing-function:ease-out",
+        max(D(610), arrival): "stroke-opacity:.94;animation-timing-function:ease-out",
+        max(D(800), arrival + 245): "stroke-opacity:.20",
+        duration - 145: "stroke-opacity:.20;animation-timing-function:ease-in-out",
+        duration: "stroke-opacity:.31",
+    }, duration)
 
 
 def add_effects(root, cells, segments, style):
@@ -872,6 +888,7 @@ def add_effects(root, cells, segments, style):
     css += reentry_clip(clip, tracks, frames, segments, first_cell, impact, reset, duration)
 
     tail = segments[-1]
+    css += trail_feed(first_cell, arrival, duration)
     for index, (delay, opacity, factor) in enumerate(TRAIL):
         name = f"rf-trail-{index}"
         envelope = f"rf-echo-{index}"
@@ -884,9 +901,11 @@ def add_effects(root, cells, segments, style):
         gap = gaps[-1] + D(delay) / 8
         trace = follow_route(route, timeline, gap, echo, impact, reset, duration)
         css += render(name, trace, duration)
-        css += f".{name}{{fill:var(--cs);opacity:{opacity};animation:{name} {duration}ms linear infinite}}"
-        if index == 0:
-            css += f".{name}{{stroke:#fff;stroke-opacity:.42;stroke-width:.65px}}"
+        stroke = D(".78") - D(".14") * index
+        css += (
+            f".{name}{{fill:var(--cs);opacity:{opacity};stroke:#fff;stroke-width:{stroke}px;"
+            f"animation:{name} {duration}ms linear infinite,rf-trail-feed {duration}ms linear infinite}}"
+        )
         css += render(envelope, {
             D(0): "opacity:0",
             D(delay): "opacity:0;animation-timing-function:ease-out",
@@ -922,7 +941,7 @@ def add_effects(root, cells, segments, style):
     css += combo_handoff(root, segments[0], head_track, charge, end, restore_at, duration)
     css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration, charge)
     css += continuous_restart(root, origin, tail, updated[tracks[-1]], first_cell, arrival, reset, duration)
-    css += tail_spread(snake, segments, tracks, duration)
+    css += tail_spread(snake, segments, tracks, first_cell, arrival, duration)
     css += collision_effect(root, center_x, wall, impact, burst, duration)
     style.text = css + static_view(consumed, frames)
 
