@@ -21,6 +21,21 @@ BURST_DELAY = 90
 BURST_LENGTH = 270
 RESTORE = 520
 REAPPEAR = 360
+PULSE_LENGTH = D(280)
+CELL_SIZE = 12
+
+
+def static_view(consumed, frames):
+    colors = "".join(
+        f".c.{name}{{{frames[name][min(frames[name])]}}}"
+        for name in sorted(consumed)
+    )
+    return (
+        "@media(prefers-reduced-motion:reduce){"
+        "svg *{animation:none!important}"
+        ".rf-snake,.rf-impact,.rf-sparks,.rf-pulses{display:none}"
+        + colors + "}"
+    )
 
 def unpack(body, duration):
     frames = {}
@@ -124,8 +139,8 @@ def clipped_group(root, cells, segments):
     # Keep the same grid clipping as the original profile workflow.
     left = min(D(cell.get("x")) for cell in cells) - 2
     top = min(D(cell.get("y")) for cell in cells) - 2
-    right = max(D(cell.get("x")) for cell in cells) + 14
-    bottom = max(D(cell.get("y")) for cell in cells) + 14
+    right = max(D(cell.get("x")) for cell in cells) + CELL_SIZE + 2
+    bottom = max(D(cell.get("y")) for cell in cells) + CELL_SIZE + 2
 
     defs = ET.Element(SVG + "defs")
     clip = ET.SubElement(defs, SVG + "clipPath", id="rf-grid-clip", clipPathUnits="userSpaceOnUse")
@@ -181,7 +196,7 @@ def collision_effect(root, x, top, impact, burst, duration):
         f"animation:rf-impact {duration}ms ease-out infinite}}"
     )
 
-    sparks = ET.SubElement(root, SVG + "g", {"fill": "var(--cs)"})
+    sparks = ET.SubElement(root, SVG + "g", {"class": "rf-sparks", "fill": "var(--cs)"})
     for index, (dx, dy) in enumerate(((-16, 1), (-12, 10), (-5, 14), (5, 14), (12, 10), (16, 1))):
         name = f"rf-spark-{index}"
         ET.SubElement(sparks, SVG + "circle", {
@@ -199,6 +214,43 @@ def collision_effect(root, x, top, impact, burst, duration):
     return css
 
 
+def contribution_pulses(root, cells, frames, end, duration):
+    pulses = ET.Element(SVG + "g", {"class": "rf-pulses", "aria-hidden": "true"})
+    snake_layer = root.find(f"{SVG}g[@clip-path]")
+    root.insert(list(root).index(snake_layer), pulses)
+    css = [
+        ".rf-pulse{opacity:0;fill:none;stroke:var(--cs);stroke-width:1.1px;"
+        "transform-box:fill-box;transform-origin:center}",
+    ]
+    for cell in cells:
+        classes = cell.get("class").split()
+        if len(classes) == 1:
+            continue
+        track = frames[classes[1]]
+        first_color = track[min(track)]
+        eaten = next((time for time, value in track.items() if value != first_color), None)
+        if eaten is None or eaten > end:
+            continue
+        name = f"rf-pulse-{len(pulses)}"
+        ET.SubElement(pulses, SVG + "circle", {
+            "class": f"rf-pulse {name}",
+            "cx": str(D(cell.get("x")) + CELL_SIZE / D(2)),
+            "cy": str(D(cell.get("y")) + CELL_SIZE / D(2)),
+            "r": "3",
+        })
+        hidden_start = "opacity:0;transform:scale(.65)"
+        hidden_end = "opacity:0;transform:scale(1.9)"
+        css.append(render(name, {
+            D(0): hidden_start,
+            eaten: hidden_start,
+            eaten + 45: "opacity:.65;transform:scale(1.1);animation-timing-function:ease-out",
+            eaten + PULSE_LENGTH: hidden_end,
+            duration: hidden_end,
+        }, duration))
+        css.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
+    return "".join(css)
+
+
 def add_effects(root, cells, segments, style):
     source = style.text or ""
     durations = {name: D(ms) for _, name, ms in DURATION.findall(source)}
@@ -211,6 +263,7 @@ def add_effects(root, cells, segments, style):
     tracks = [segment.get("class").split()[1] for segment in segments]
     if not consumed:
         clipped_group(root, cells, segments)
+        style.text = source + static_view(consumed, frames)
         return
 
     if not consumed.issubset(frames) or not set(tracks).issubset(frames):
@@ -263,8 +316,11 @@ def add_effects(root, cells, segments, style):
         duration: "opacity:1",
     }, duration)
     css += f".rf-snake{{animation:rf-fade {duration}ms linear infinite}}"
+    segments[0].set("class", f"{segments[0].get('class')} rf-head")
+    css += ".rf-head{stroke:var(--cs);stroke-width:.9px;paint-order:stroke fill}"
+    css += contribution_pulses(root, cells, frames, end, duration)
     css += collision_effect(root, center_x, wall, impact, burst, duration)
-    style.text = css
+    style.text = css + static_view(consumed, frames)
 
 
 def refine(source, destination):
