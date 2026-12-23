@@ -1,5 +1,6 @@
 """Add effects to the CSS timeline emitted by Platane/snk/svg-only@v3."""
 import argparse
+from bisect import bisect_left, bisect_right
 from copy import deepcopy
 from decimal import Decimal as D
 from pathlib import Path
@@ -16,7 +17,6 @@ TRAIL = ((48, ".30", ".82"), (96, ".19", ".66"), (144, ".11", ".49"), (192, ".05
 PAUSE = 45
 CENTER_HOLD = 64
 PIXELS_PER_MS = D(".16")
-SEGMENT_DELAY = 100
 BURST_DELAY = 90
 BURST_LENGTH = 270
 RESTORE = 360
@@ -135,25 +135,95 @@ def return_path(head_frames, head, clip, end):
     return path, time, center_x, top
 
 
-def movement(frames, path, end, impact, reset, duration, lag=0, delay=0):
+def movement(frames, path, end, impact, reset, duration):
     result = {D(0): position(frames, 0)}
-    join = min(end + lag + delay, impact)
-    result.update({time + delay: value for time, value in frames.items() if time + delay < join})
-    result[join] = position(frames, join - delay)
+    result.update({time: value for time, value in frames.items() if time < end})
+    result[end] = position(frames, end)
 
     for time, value in path.items():
-        shifted = time + lag + delay
-        if shifted <= impact:
-            result[shifted] = value
-    if impact > join:
-        result[impact] = position(path, impact - lag - delay)
+        if time >= end:
+            result[time] = value
 
+    # Ease into the first step without moving the timestamp of the first cell.
+    for (start, initial), (finish, final) in zip(sorted(result.items()), sorted(result.items())[1:]):
+        if coords(initial) == coords(final):
+            continue
+        for step in range(1, 8):
+            fraction = D(step) / 8
+            eased = fraction * fraction * (3 - 2 * fraction)
+            point = tuple(a + (b - a) * eased for a, b in zip(coords(initial), coords(final)))
+            result[start + (finish - start) * fraction] = translate(*point)
+        break
+
+    return close_track(result, impact, reset, duration)
+
+
+def close_track(result, impact, reset, duration):
     # While invisible the segments snap back to their original coordinates.
     result[impact] += ";animation-timing-function:steps(1,end)"
-    result[reset] = result[0]
-    result[duration] = result[0]
-    result[D(0)] += ";animation-timing-function:cubic-bezier(.47,0,.63,1)"
+    result[reset] = result[duration] = result[D(0)]
     return result
+
+
+def rect_center(rect):
+    return tuple(D(rect.get(axis)) + D(rect.get(size)) / 2
+                 for axis, size in (("x", "width"), ("y", "height")))
+
+
+def shared_route(head_track, frames, tracks, segments, impact):
+    """Measure the curve from the opening tail pose through the head's final position."""
+    centers = [rect_center(segment) for segment in segments]
+    starting = [
+        tuple(a + b for a, b in zip(center, coords(position(frames[name], 0))))
+        for center, name in zip(centers, tracks)
+    ]
+    route = [(D(0), starting[-1])]
+
+    def append(point):
+        length, previous = route[-1]
+        distance = sum((a - b) ** 2 for a, b in zip(point, previous)).sqrt()
+        if distance:
+            route.append((length + distance, point))
+        return route[-1][0]
+
+    starts = [route[0][0]]
+    for point in reversed(starting[:-1]):
+        starts.append(append(point))
+    lead = starts[-1]
+    timeline = []
+    for time, value in sorted(head_track.items()):
+        if time > impact:
+            break
+        point = tuple(a + b for a, b in zip(centers[0], coords(value.split(";", 1)[0])))
+        timeline.append((time, append(point)))
+    return route, timeline, [lead - start for start in reversed(starts)]
+
+
+def follow_route(route, timeline, distance, rect, impact, reset, duration):
+    """Insert a keyframe each time the follower crosses a vertex of the shared curve."""
+    lengths = [length for length, _ in route]
+    center = rect_center(rect)
+    events = dict(timeline)
+    for (start, before), (finish, after) in zip(timeline, timeline[1:]):
+        if before == after:
+            continue
+        left = bisect_right(lengths, before - distance)
+        right = bisect_left(lengths, after - distance)
+        for corner in lengths[left:right]:
+            fraction = (corner + distance - before) / (after - before)
+            events[start + (finish - start) * fraction] = corner + distance
+
+    result = {}
+    for time, advance in events.items():
+        target = max(lengths[0], advance - distance)
+        index = bisect_right(lengths, target) - 1
+        length, point = route[index]
+        if index + 1 < len(route):
+            next_length, next_point = route[index + 1]
+            fraction = (target - length) / (next_length - length)
+            point = tuple(a + (b - a) * fraction for a, b in zip(point, next_point))
+        result[time] = translate(*(a - b for a, b in zip(point, center)))
+    return close_track(result, impact, reset, duration)
 
 
 def restore(frames, end, restore_at, restore_end, duration, initial):
@@ -198,7 +268,7 @@ def taper(rect, factor):
             rect.set(radius, str(D(rect.get(radius)) * factor))
 
 
-def reentry_clip(clip, tracks, frames, segments, impact, reset, duration):
+def reentry_clip(clip, tracks, frames, segments, first_cell, impact, reset, duration):
     top = D(clip.get("y"))
     bottom = top + D(clip.get("height"))
     start_top = min(
@@ -214,7 +284,7 @@ def reentry_clip(clip, tracks, frames, segments, impact, reset, duration):
     reentry = f"y:{start_top}px;height:{bottom - start_top}px"
     return render("rf-reentry-clip", {
         D(0): reentry + ";animation-timing-function:ease-in-out",
-        D(240): regular,
+        max(D(240), min(first_cell, D(480))): regular,
         impact: regular + ";animation-timing-function:steps(1,end)",
         reset: reentry,
         duration: reentry,
@@ -324,17 +394,21 @@ def add_effects(root, cells, segments, style):
 
     # The final 100% cell mark only holds the empty color. The preceding mark
     # is the moment the contribution actually finishes disappearing.
+    first_cell = min(
+        (time for name in consumed for time, value in frames[name].items() if value == "fill:var(--ce)"),
+        default=D(240),
+    )
     end = max(max(time for time in frames[name] if time < original) for name in consumed)
     _, snake = clipped_group(root, cells, segments)
     clip = root.find(f"{SVG}defs/{SVG}clipPath/{SVG}rect")
     path, impact, center_x, wall = return_path(frames[tracks[0]], segments[0], clip, end)
     rounded_path = round_corners({end: position(frames[tracks[0]], end), **path})
-    snake_frames = {name: round_corners(frames[name]) for name in tracks}
     burst = impact + BURST_DELAY
     restore_at = burst + 110
     reset = restore_at + RESTORE + RESTORE_SWEEP
     duration = reset + REAPPEAR
-    lags = {name: index * SEGMENT_DELAY for index, name in enumerate(tracks)}
+    head_track = movement(round_corners(frames[tracks[0]]), rounded_path, end, impact, reset, duration)
+    route, timeline, gaps = shared_route(head_track, frames, tracks, segments, impact)
     positions = {}
     grid_width = D(clip.get("width"))
     grid_left = D(clip.get("x"))
@@ -347,11 +421,13 @@ def add_effects(root, cells, segments, style):
         for name, x in positions.items()
     }
 
-    updated = {}
+    updated = {tracks[0]: head_track}
+    for name, segment, gap in zip(tracks[1:], segments[1:], gaps[1:]):
+        updated[name] = follow_route(route, timeline, gap, segment, impact, reset, duration)
     for name, track in frames.items():
-        if name in lags:
-            updated[name] = movement(snake_frames[name], rounded_path, end, impact, reset, duration, lags[name])
-        elif name in consumed:
+        if name in updated:
+            continue
+        if name in consumed:
             start = restore_starts[name]
             updated[name] = restore(track, end, start, start + RESTORE, duration, track[min(track)])
         elif name.startswith("u"):
@@ -361,7 +437,7 @@ def add_effects(root, cells, segments, style):
 
     css = KEYFRAMES.sub(lambda match: render(match[1], updated[match[1]], duration), source)
     css = DURATION.sub(lambda match: f"{match[1]}{duration}ms", css)
-    css += reentry_clip(clip, tracks, frames, segments, impact, reset, duration)
+    css += reentry_clip(clip, tracks, frames, segments, first_cell, impact, reset, duration)
 
     tail = segments[-1]
     for index, (delay, opacity, factor) in enumerate(TRAIL):
@@ -373,7 +449,8 @@ def add_effects(root, cells, segments, style):
         wrapper = ET.Element(SVG + "g", {"class": envelope})
         wrapper.append(echo)
         snake.insert(0, wrapper)
-        trace = movement(snake_frames[tracks[-1]], rounded_path, end, impact, reset, duration, lags[tracks[-1]], delay)
+        gap = gaps[-1] + D(delay) / 8
+        trace = follow_route(route, timeline, gap, echo, impact, reset, duration)
         css += render(name, trace, duration)
         css += f".{name}{{fill:var(--cs);opacity:{opacity};animation:{name} {duration}ms linear infinite}}"
         css += render(envelope, {
