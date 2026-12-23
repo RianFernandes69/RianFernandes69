@@ -338,8 +338,8 @@ def wave_light(progress):
     return D(".18") + D(".82") * remaining * remaining
 
 
-def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, first_cell, end, origin, restore_at,
-                        wave_time, duration):
+def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, head, head_track,
+                        first_cell, end, origin, restore_at, wave_time, duration):
     pulses = ET.Element(SVG + "g", {"class": "rf-pulses", "aria-hidden": "true"})
     snake_layer = root.find(f"{SVG}g[@clip-path]")
     root.insert(list(root).index(snake_layer), pulses)
@@ -400,6 +400,12 @@ def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, firs
         css.append(f".{echo}{{animation:{echo} {duration}ms linear infinite}}")
     links, charge = combo_links(pulses, collections, restore_at, duration)
     css.append(links)
+    if collections:
+        time, center = min(collections)
+        start = max(D(0), time - 92)
+        head_position = coords(position(head_track, start))
+        launch = tuple(a + b for a, b in zip(rect_center(head), head_position))
+        css.append(pulse_transfer(pulses, "rf-first-transfer", launch, center, start, time, duration))
     css.append(collected_glow(pulses, collections, origin, restore_at, duration))
     return "".join(css), charge
 
@@ -481,7 +487,7 @@ def combo_links(pulses, collections, restore_at, duration):
             "class": f"rf-combo {name}", "x1": str(x1), "y1": str(y1),
             "x2": str(x2), "y2": str(y2), "pathLength": "1",
         })
-        start = max(before + 30, after - 115)
+        start = max(before + (after - before) / 4, after - 115)
         peak = D(".49") + D(".09") * min(streak, 5)
         body = {
             after + 30: f"opacity:{peak};stroke-dashoffset:0",
@@ -502,7 +508,33 @@ def combo_links(pulses, collections, restore_at, duration):
         }, duration))
         thickness = D("1.35") + D(".36") * min(streak, 5)
         css.append(f".{name}{{stroke-width:{thickness}px;animation:{name} {duration}ms linear infinite}}")
+        css.append(pulse_transfer(
+            combos, f"{name}-transfer", (x1, y1), (x2, y2), start, after, duration
+        ))
     return "".join(css), charge
+
+
+def pulse_transfer(layer, name, origin, target, start, arrival, duration):
+    x, y = origin
+    dx, dy = (b - a for a, b in zip(origin, target))
+    ET.SubElement(layer, SVG + "circle", {
+        "class": f"rf-transfer {name}", "cx": str(x), "cy": str(y), "r": "2.15",
+    })
+    home = translate(0, 0)
+    destination = translate(dx, dy)
+    mid = (start + arrival) / 2
+    css = render(name, {
+        D(0): "opacity:0;" + home,
+        start: "opacity:.12;animation-timing-function:ease-out;" + home,
+        mid: "opacity:.87;" + translate(dx / 2, dy / 2),
+        arrival: "opacity:.95;animation-timing-function:ease-out;" + destination,
+        arrival + 95: "opacity:0;" + destination,
+        duration: "opacity:0;" + destination,
+    }, duration)
+    return css + (
+        f".{name}{{fill:var(--cs);stroke:#fff;stroke-opacity:.58;stroke-width:.65px;"
+        f"animation:{name} {duration}ms linear infinite}}"
+    )
 
 
 def tail_arrival(timeline, first_cell, gap):
@@ -815,6 +847,36 @@ def trail_feed(first_cell, arrival, duration):
     }, duration)
 
 
+def spawn_halo(root, head, head_track, clip, first_cell, duration):
+    effects = root.find(f"{SVG}g[@class='rf-effects']")
+    center = rect_center(head)
+    top = D(clip.get("y"))
+    entry = next(
+        ((time, center[0] + point[0]) for time, point in sample_opening(head_track, first_cell)
+         if center[1] + point[1] >= top),
+        None,
+    )
+    if entry is None:
+        return ""
+    time, x = entry
+    ET.SubElement(effects, SVG + "ellipse", {
+        "class": "rf-spawn-halo", "cx": str(x), "cy": str(top + 4), "rx": "9", "ry": "4",
+    })
+    seam = "opacity:.18;transform:scale(.68)"
+    css = render("rf-spawn-halo", {
+        D(0): seam,
+        time + 38: "opacity:.65;transform:scale(1.14);animation-timing-function:ease-out",
+        time + 320: "opacity:0;transform:scale(2.1)",
+        duration - 105: "opacity:0;transform:scale(.68);animation-timing-function:ease-in-out",
+        duration: seam,
+    }, duration)
+    return css + (
+        ".rf-spawn-halo{fill:none;stroke:var(--cs);stroke-width:1.35px;"
+        "transform-box:fill-box;transform-origin:center;"
+        f"animation:rf-spawn-halo {duration}ms linear infinite}}"
+    )
+
+
 def add_effects(root, cells, segments, style):
     source = style.text or ""
     durations = {name: D(ms) for _, name, ms in DURATION.findall(source)}
@@ -932,12 +994,14 @@ def add_effects(root, cells, segments, style):
     segments[0].set("class", f"{segments[0].get('class')} rf-head")
     css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
     pulses, charge = contribution_pulses(
-        root, cells, frames, restore_starts, timeline, gaps[-1], first_cell, end, origin, restore_at, wave_time, duration
+        root, cells, frames, restore_starts, timeline, gaps[-1], segments[0], head_track,
+        first_cell, end, origin, restore_at, wave_time, duration
     )
     css += pulses
     css += opening_accents(
         root, cells, segments[0], head_track, tail, updated[tracks[-1]], first_cell, arrival, duration
     )
+    css += spawn_halo(root, segments[0], head_track, clip, first_cell, duration)
     css += combo_handoff(root, segments[0], head_track, charge, end, restore_at, duration)
     css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration, charge)
     css += continuous_restart(root, origin, tail, updated[tracks[-1]], first_cell, arrival, reset, duration)
