@@ -80,6 +80,14 @@ def translate(x, y):
     return f"transform:translate({x:.10f}px,{y:.10f}px)"
 
 
+def opening_time(time, first_cell):
+    """Faster opening that reaches normal speed at the first contribution."""
+    if time >= first_cell:
+        return time - first_cell / 2
+    fraction = time / first_cell
+    return time * (1 + fraction * fraction) / 4
+
+
 def round_corners(frames):
     """Retain the original timing and soften only perpendicular turns."""
     result = dict(frames)
@@ -379,8 +387,30 @@ def opening_accents(root, head, head_track, first_cell, duration):
     snake_layer = root.find(f"{SVG}g[@clip-path]")
     root.insert(list(root).index(snake_layer), effects)
     css = ""
+    center = rect_center(head)
+    for index, fraction in enumerate((D(".28"), D(".51"), D(".74"))):
+        start = first_cell * fraction
+        if start < 180:
+            continue
+        x, y = (a + b for a, b in zip(center, coords(position(head_track, start))))
+        name = f"rf-opening-glint-{index}"
+        ET.SubElement(effects, SVG + "circle", {
+            "class": name, "cx": str(x), "cy": str(y), "r": "4",
+        })
+        css += render(name, {
+            D(0): "opacity:0;transform:scale(.45)",
+            start: "opacity:0;transform:scale(.45)",
+            start + 55: "opacity:.50;transform:scale(.95);animation-timing-function:ease-out",
+            start + 290: "opacity:0;transform:scale(2.2)",
+            duration: "opacity:0;transform:scale(2.2)",
+        }, duration)
+        css += (
+            f".{name}{{fill:none;stroke:var(--cs);stroke-width:1px;"
+            "transform-box:fill-box;transform-origin:center;"
+            f"animation:{name} {duration}ms linear infinite}}"
+        )
     x, y = (
-        a + b for a, b in zip(rect_center(head), coords(position(head_track, first_cell).split(";", 1)[0]))
+        a + b for a, b in zip(center, coords(position(head_track, first_cell).split(";", 1)[0]))
     )
     for index, delay in enumerate((0, 70)):
         name = f"rf-first-ring-{index}"
@@ -481,6 +511,20 @@ def add_effects(root, cells, segments, style):
         (time for name in consumed for time, value in frames[name].items() if value == "fill:var(--ce)"),
         default=D(240),
     )
+    if first_cell > 950:
+        # Sample midpoints before retiming so the deceleration is gradual even on straight runs.
+        head = frames[tracks[0]]
+        points = list(head)
+        for start, finish in zip(points, points[1:]):
+            mid = (start + finish) / 2
+            if mid < first_cell:
+                head[mid] = position(head, mid)
+        frames = {
+            name: {opening_time(time, first_cell): value for time, value in sorted(track.items())}
+            for name, track in frames.items()
+        }
+        original = opening_time(original, first_cell)
+        first_cell /= 2
     end = max(max(time for time in frames[name] if time < original) for name in consumed)
     _, snake = clipped_group(root, cells, segments)
     clip = root.find(f"{SVG}defs/{SVG}clipPath/{SVG}rect")
