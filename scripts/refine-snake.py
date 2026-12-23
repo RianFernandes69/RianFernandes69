@@ -12,16 +12,16 @@ KEYFRAMES = re.compile(r"@keyframes ([a-z][a-z0-9]*)\{((?:[^{}]+\{[^{}]+\})+)\}"
 FRAME = re.compile(r"([\d.,%]+)\{([^{}]+)\}")
 POSITION = re.compile(r"transform:translate\((-?[\d.]+)px,(-?[\d.]+)px\)")
 DURATION = re.compile(r"(\.([cus])\{[^{}]*?animation:[^{}]*?)(\d+)ms")
-TRAIL = ((60, ".29"), (120, ".14"), (180, ".06"))
-PAUSE = 100
-CENTER_HOLD = 140
+TRAIL = ((60, ".33", ".78"), (120, ".18", ".55"), (180, ".08", ".32"))
+PAUSE = 70
+CENTER_HOLD = 90
 PIXELS_PER_MS = D(".16")
 SEGMENT_DELAY = 100
 BURST_DELAY = 90
 BURST_LENGTH = 270
 RESTORE = 360
-RESTORE_SWEEP = 230
-REAPPEAR = 360
+RESTORE_SWEEP = 310
+REAPPEAR = 430
 PULSE_LENGTH = D(280)
 CELL_SIZE = 12
 
@@ -115,7 +115,7 @@ def movement(frames, path, end, impact, reset, duration, lag=0, delay=0):
     for time, value in path.items():
         shifted = time + lag + delay
         if shifted <= impact:
-            result[shifted] = value
+            result[shifted] = value + ";animation-timing-function:cubic-bezier(.38,0,.62,1)"
     if impact > join:
         result[impact] = position(path, impact - lag - delay)
 
@@ -148,12 +148,35 @@ def clipped_group(root, cells, segments):
     ET.SubElement(clip, SVG + "rect", x=str(left), y=str(top), width=str(right-left), height=str(bottom-top))
     root.insert(0, defs)
 
+    board = ET.Element(SVG + "rect", {
+        "class": "rf-board", "x": str(left - 3), "y": str(top - 3),
+        "width": str(right - left + 6), "height": str(bottom - top + 6), "rx": "7",
+    })
+    root.insert(list(root).index(cells[0]), board)
     group = ET.SubElement(root, SVG + "g", {"clip-path": "url(#rf-grid-clip)"})
     snake = ET.SubElement(group, SVG + "g", {"class": "rf-snake"})
     for segment in segments:
         root.remove(segment)
         snake.append(segment)
     return group, snake
+
+
+def board_style():
+    return (
+        ".rf-board{fill:var(--ce);stroke:var(--cs);stroke-opacity:.20;stroke-width:1px}"
+        ".c{stroke-opacity:.55}"
+    )
+
+
+def taper(rect, factor):
+    for axis, size in (("x", "width"), ("y", "height")):
+        length = D(rect.get(size))
+        resized = length * factor
+        rect.set(axis, str(D(rect.get(axis)) + (length - resized) / 2))
+        rect.set(size, str(resized))
+    for radius in ("rx", "ry"):
+        if rect.get(radius):
+            rect.set(radius, str(D(rect.get(radius)) * factor))
 
 
 def reentry_clip(clip, tracks, frames, segments, impact, reset, duration):
@@ -196,6 +219,10 @@ def collision_effect(root, x, top, impact, burst, duration):
         "transform-box:fill-box;transform-origin:center;"
         f"animation:rf-impact {duration}ms ease-out infinite}}"
     )
+    ET.SubElement(root, SVG + "circle", {
+        "class": "rf-impact rf-ripple", "cx": str(x), "cy": str(top), "r": "8",
+    })
+    css += ".rf-ripple{stroke-width:.8px;stroke-opacity:.64;animation-delay:55ms}"
 
     sparks = ET.SubElement(root, SVG + "g", {"class": "rf-sparks", "fill": "var(--cs)"})
     for index, (dx, dy) in enumerate(((-16, 1), (-12, 10), (-5, 14), (5, 14), (12, 10), (16, 1))):
@@ -264,7 +291,7 @@ def add_effects(root, cells, segments, style):
     tracks = [segment.get("class").split()[1] for segment in segments]
     if not consumed:
         clipped_group(root, cells, segments)
-        style.text = source + static_view(consumed, frames)
+        style.text = source + board_style() + static_view(consumed, frames)
         return
 
     if not consumed.issubset(frames) or not set(tracks).issubset(frames):
@@ -306,17 +333,19 @@ def add_effects(root, cells, segments, style):
 
     css = KEYFRAMES.sub(lambda match: render(match[1], updated[match[1]], duration), source)
     css = DURATION.sub(lambda match: f"{match[1]}{duration}ms", css)
+    css += board_style()
     css += reentry_clip(clip, tracks, frames, segments, impact, reset, duration)
 
     tail = segments[-1]
-    for index, (delay, opacity) in enumerate(TRAIL):
+    for index, (delay, opacity, factor) in enumerate(TRAIL):
         name = f"rf-trail-{index}"
         echo = deepcopy(tail)
         echo.set("class", name)
+        taper(echo, D(factor))
         snake.insert(0, echo)
         trace = movement(frames[tracks[-1]], path, end, impact, reset, duration, lags[tracks[-1]], delay)
         css += render(name, trace, duration)
-        css += f".{name}{{fill:var(--cs);opacity:{opacity};filter:blur(.65px);animation:{name} {duration}ms linear infinite}}"
+        css += f".{name}{{fill:var(--cs);opacity:{opacity};animation:{name} {duration}ms linear infinite}}"
 
     css += render("rf-fade", {
         D(0): "opacity:1",
@@ -326,6 +355,9 @@ def add_effects(root, cells, segments, style):
         duration: "opacity:1",
     }, duration)
     css += f".rf-snake{{animation:rf-fade {duration}ms linear infinite}}"
+    for index, segment in enumerate(segments[1:], 1):
+        opacity = D(1) - D(".38") * index / max(1, len(segments) - 1)
+        segment.set("opacity", f"{opacity:.3f}")
     segments[0].set("class", f"{segments[0].get('class')} rf-head")
     css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
     css += contribution_pulses(root, cells, frames, end, duration)
