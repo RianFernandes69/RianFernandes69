@@ -20,7 +20,7 @@ PIXELS_PER_MS = D(".16")
 BURST_DELAY = 90
 BURST_LENGTH = 270
 RESTORE = 360
-RESTORE_SWEEP = 420
+MIN_WAVE_TIME = 780
 REAPPEAR = 470
 PULSE_LENGTH = D(280)
 CELL_SIZE = 12
@@ -357,50 +357,28 @@ def contribution_pulses(root, cells, frames, restore_starts, end, duration):
         })
         hidden_start = "opacity:0;transform:scale(.65)"
         hidden_end = "opacity:0;transform:scale(1.9)"
-        restored = restore_starts[classes[1]] + RESTORE
+        restored = restore_starts[classes[1]]
         css.append(render(name, {
             D(0): hidden_start,
             eaten: hidden_start,
             eaten + 45: "opacity:.65;transform:scale(1.1);animation-timing-function:ease-out",
-            eaten + PULSE_LENGTH: hidden_end,
-            restored - 90: hidden_start,
-            restored - 35: "opacity:.36;transform:scale(1.25);animation-timing-function:ease-out",
-            restored + 95: hidden_end,
+            min(eaten + PULSE_LENGTH, restored): hidden_end,
+            restored: hidden_start,
+            restored + 75: "opacity:.43;transform:scale(1.25);animation-timing-function:ease-out",
+            restored + 235: hidden_end,
             duration: hidden_end,
         }, duration))
         css.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
     return "".join(css)
 
 
-def cycle_accents(root, clip, head, head_track, first_cell, restore_at, reset, duration):
-    left, top, width, height = (D(clip.get(key)) for key in ("x", "y", "width", "height"))
-    defs = root.find(SVG + "defs")
-    gradient = ET.SubElement(defs, SVG + "linearGradient", id="rf-sweep-paint")
-    for offset, opacity in (("0", "0"), (".5", ".32"), ("1", "0")):
-        ET.SubElement(gradient, SVG + "stop", {
-            "offset": offset, "stop-color": "var(--cs)", "stop-opacity": opacity,
-        })
-
+def opening_accents(root, head, head_track, first_cell, duration):
     effects = ET.Element(SVG + "g", {
         "class": "rf-effects", "clip-path": "url(#rf-grid-clip)", "aria-hidden": "true",
     })
     snake_layer = root.find(f"{SVG}g[@clip-path]")
     root.insert(list(root).index(snake_layer), effects)
-    band_width = D(76)
-    ET.SubElement(effects, SVG + "rect", {
-        "class": "rf-sweep", "x": str(left - band_width), "y": str(top),
-        "width": str(band_width), "height": str(height), "fill": "url(#rf-sweep-paint)",
-    })
-    css = render("rf-sweep", {
-        D(0): "opacity:0;" + translate(0, 0),
-        restore_at: "opacity:0;" + translate(0, 0),
-        restore_at + 135: "opacity:.72;" + translate(width / 5, 0),
-        reset - 110: "opacity:.64;" + translate(width, 0),
-        reset: "opacity:0;" + translate(width + band_width, 0),
-        duration: "opacity:0;" + translate(width + band_width, 0),
-    }, duration)
-    css += f".rf-sweep{{animation:rf-sweep {duration}ms linear infinite}}"
-
+    css = ""
     x, y = (
         a + b for a, b in zip(rect_center(head), coords(position(head_track, first_cell).split(";", 1)[0]))
     )
@@ -425,22 +403,34 @@ def cycle_accents(root, clip, head, head_track, first_cell, restore_at, reset, d
     return css
 
 
-def completion_flash(root, head, head_track, end, duration):
+def distance(a, b):
+    return sum((x - y) ** 2 for x, y in zip(a, b)).sqrt()
+
+
+def wave_radius(origin, clip):
+    left, top, width, height = (D(clip.get(key)) for key in ("x", "y", "width", "height"))
+    return max(distance(origin, (x, y)) for x in (left, left + width) for y in (top, top + height))
+
+
+def completion_flash(root, origin, radius, end, restore_at, wave_time, duration):
     effects = root.find(f"{SVG}g[@class='rf-effects']")
-    x, y = (a + b for a, b in zip(rect_center(head), coords(position(head_track, end))))
+    x, y = origin
     css = []
-    for index, (delay, radius, peak) in enumerate(((0, "7", ".82"), (58, "10", ".43"))):
+    for index, (delay, peak) in enumerate(((0, ".79"), (58, ".35"))):
         name = f"rf-final-ring-{index}"
-        start = end + delay
+        start = restore_at + delay
+        finish = start + wave_time
         ET.SubElement(effects, SVG + "circle", {
-            "class": f"rf-final-ring {name}", "cx": str(x), "cy": str(y), "r": radius,
+            "class": f"rf-final-ring {name}", "cx": str(x), "cy": str(y),
+            "r": "1", "vector-effect": "non-scaling-stroke",
         })
         css.append(render(name, {
-            D(0): "opacity:0;transform:scale(.72)",
-            start: "opacity:0;transform:scale(.72)",
-            start + 38: f"opacity:{peak};transform:scale(1.15);animation-timing-function:ease-out",
-            start + 370: "opacity:0;transform:scale(2.8)",
-            duration: "opacity:0;transform:scale(2.8)",
+            D(0): "opacity:0;transform:scale(0)",
+            start: "opacity:0;transform:scale(0)",
+            start + wave_time / 10: f"opacity:{peak};transform:scale({radius / 10})",
+            finish: f"opacity:.20;transform:scale({radius})",
+            finish + 120: f"opacity:0;transform:scale({radius + 28})",
+            duration: f"opacity:0;transform:scale({radius + 28})",
         }, duration))
         css.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
     css.append(
@@ -497,22 +487,20 @@ def add_effects(root, cells, segments, style):
     path, impact, center_x, wall = return_path(frames[tracks[0]], segments[0], clip, end)
     rounded_path = round_corners({end: position(frames[tracks[0]], end), **path})
     burst = impact + BURST_DELAY
-    restore_at = burst + 110
-    reset = restore_at + RESTORE + RESTORE_SWEEP
+    restore_at = end + 90
+    wave_time = max(D(MIN_WAVE_TIME), burst - restore_at + 180)
+    reset = restore_at + wave_time + RESTORE
     duration = reset + REAPPEAR
+    origin = tuple(a + b for a, b in zip(rect_center(segments[0]), coords(position(frames[tracks[0]], end))))
+    radius = wave_radius(origin, clip)
     head_track = movement(round_corners(frames[tracks[0]]), rounded_path, end, impact, reset, duration)
     route, timeline, gaps = shared_route(head_track, frames, tracks, segments, impact)
-    positions = {}
-    grid_width = D(clip.get("width"))
-    grid_left = D(clip.get("x"))
+    restore_starts = {}
     for cell in cells:
         classes = cell.get("class").split()
         if len(classes) > 1:
-            positions.setdefault(classes[1], D(cell.get("x")))
-    restore_starts = {
-        name: restore_at + (x - grid_left) / grid_width * RESTORE_SWEEP
-        for name, x in positions.items()
-    }
+            center = tuple(D(cell.get(axis)) + D(CELL_SIZE) / 2 for axis in ("x", "y"))
+            restore_starts.setdefault(classes[1], restore_at + distance(origin, center) / radius * wave_time)
 
     updated = {tracks[0]: head_track}
     for name, segment, gap in zip(tracks[1:], segments[1:], gaps[1:]):
@@ -574,8 +562,8 @@ def add_effects(root, cells, segments, style):
     segments[0].set("class", f"{segments[0].get('class')} rf-head")
     css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
     css += contribution_pulses(root, cells, frames, restore_starts, end, duration)
-    css += cycle_accents(root, clip, segments[0], head_track, first_cell, restore_at, reset, duration)
-    css += completion_flash(root, segments[0], head_track, end, duration)
+    css += opening_accents(root, segments[0], head_track, first_cell, duration)
+    css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration)
     css += collision_effect(root, center_x, wall, impact, burst, duration)
     style.text = css + static_view(consumed, frames)
 
