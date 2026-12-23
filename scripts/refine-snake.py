@@ -80,14 +80,6 @@ def translate(x, y):
     return f"transform:translate({x:.10f}px,{y:.10f}px)"
 
 
-def opening_time(time, first_cell):
-    """Faster opening that reaches normal speed at the first contribution."""
-    if time >= first_cell:
-        return time - first_cell / 2
-    fraction = time / first_cell
-    return time * (1 + fraction * fraction) / 4
-
-
 def round_corners(frames):
     """Retain the original timing and soften only perpendicular turns."""
     result = dict(frames)
@@ -380,7 +372,7 @@ def contribution_pulses(root, cells, frames, restore_starts, end, duration):
     return "".join(css)
 
 
-def opening_accents(root, head, head_track, first_cell, duration):
+def opening_accents(root, cells, head, head_track, first_cell, duration):
     effects = ET.Element(SVG + "g", {
         "class": "rf-effects", "clip-path": "url(#rf-grid-clip)", "aria-hidden": "true",
     })
@@ -430,7 +422,43 @@ def opening_accents(root, head, head_track, first_cell, duration):
             "transform-box:fill-box;transform-origin:center;"
             f"animation:{name} {duration}ms linear infinite}}"
         )
+    css += opening_tiles(effects, cells, center, head_track, first_cell, duration)
     return css
+
+
+def opening_tiles(effects, cells, center, head_track, first_cell, duration):
+    empty = [
+        (D(cell.get("x")), D(cell.get("y")))
+        for cell in cells if len(cell.get("class", "").split()) == 1
+    ]
+    visited = set()
+    styles = []
+    for time, value in sorted(head_track.items()):
+        if time >= first_cell:
+            break
+        x, y = (a + b for a, b in zip(center, coords(value)))
+        for left, top in empty:
+            if (left, top) in visited or not (left <= x < left + CELL_SIZE and top <= y < top + CELL_SIZE):
+                continue
+            name = f"rf-opening-tile-{len(visited)}"
+            visited.add((left, top))
+            ET.SubElement(effects, SVG + "rect", {
+                "class": f"rf-opening-tile {name}", "x": str(left + 1), "y": str(top + 1),
+                "width": str(CELL_SIZE - 2), "height": str(CELL_SIZE - 2), "rx": "2",
+            })
+            styles.append(render(name, {
+                D(0): "opacity:0",
+                time: "opacity:0",
+                time + 85: "opacity:.62;animation-timing-function:ease-out",
+                time + 430: "opacity:0",
+                duration: "opacity:0",
+            }, duration))
+            styles.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
+            break
+    return (
+        ".rf-opening-tile{opacity:0;fill:none;stroke:var(--cs);stroke-width:1.15px}"
+        + "".join(styles)
+    )
 
 
 def distance(a, b):
@@ -511,20 +539,6 @@ def add_effects(root, cells, segments, style):
         (time for name in consumed for time, value in frames[name].items() if value == "fill:var(--ce)"),
         default=D(240),
     )
-    if first_cell > 950:
-        # Sample midpoints before retiming so the deceleration is gradual even on straight runs.
-        head = frames[tracks[0]]
-        points = list(head)
-        for start, finish in zip(points, points[1:]):
-            mid = (start + finish) / 2
-            if mid < first_cell:
-                head[mid] = position(head, mid)
-        frames = {
-            name: {opening_time(time, first_cell): value for time, value in sorted(track.items())}
-            for name, track in frames.items()
-        }
-        original = opening_time(original, first_cell)
-        first_cell /= 2
     end = max(max(time for time in frames[name] if time < original) for name in consumed)
     _, snake = clipped_group(root, cells, segments)
     clip = root.find(f"{SVG}defs/{SVG}clipPath/{SVG}rect")
@@ -606,7 +620,7 @@ def add_effects(root, cells, segments, style):
     segments[0].set("class", f"{segments[0].get('class')} rf-head")
     css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
     css += contribution_pulses(root, cells, frames, restore_starts, end, duration)
-    css += opening_accents(root, segments[0], head_track, first_cell, duration)
+    css += opening_accents(root, cells, segments[0], head_track, first_cell, duration)
     css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration)
     css += collision_effect(root, center_x, wall, impact, burst, duration)
     style.text = css + static_view(consumed, frames)
