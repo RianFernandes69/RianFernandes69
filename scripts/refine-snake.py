@@ -651,14 +651,17 @@ def completion_flash(root, origin, radius, end, restore_at, wave_time, duration,
     return "".join(css)
 
 
-def restart_glow(snake, echo, movement_name, duration):
+def restart_glow(snake, echo, movement_name, first_cell, arrival, duration):
     glow = deepcopy(echo)
     glow.set("class", "rf-restart-trace")
     snake.insert(0, glow)
     css = render("rf-restart-glow", {
         D(0): "opacity:.42;stroke-width:1.5px;animation-timing-function:ease-out",
         D(80): "opacity:.49;stroke-width:1.15px;animation-timing-function:ease-out",
-        D(260): "opacity:0;stroke-width:.7px",
+        min(D(260), first_cell): "opacity:.25;stroke-width:.9px",
+        first_cell: "opacity:.32;stroke-width:1.1px;animation-timing-function:ease-out",
+        arrival: "opacity:.56;stroke-width:1.6px;animation-timing-function:ease-out",
+        arrival + 220: "opacity:0;stroke-width:.7px",
         duration - 145: "opacity:0;stroke-width:.7px;animation-timing-function:ease-in-out",
         duration: "opacity:.42;stroke-width:1.5px",
     }, duration)
@@ -666,6 +669,31 @@ def restart_glow(snake, echo, movement_name, duration):
         ".rf-restart-trace{fill:none;stroke:var(--cs);"
         f"animation:{movement_name} {duration}ms linear infinite,"
         f"rf-restart-glow {duration}ms linear infinite}}"
+    )
+
+
+def restart_relay(root, origin, target, clip, reset, duration):
+    effects = root.find(f"{SVG}g[@class='rf-effects']")
+    left, top, width, height = (D(clip.get(key)) for key in ("x", "y", "width", "height"))
+    x, y = origin
+    end_x = min(max(target[0], left + 4), left + width - 4)
+    end_y = min(max(target[1], top + 4), top + height - 4)
+    dx, dy = end_x - x, end_y - y
+    rise = min(D(15), max(D(0), (y + end_y) / 2 - top - 4))
+    ET.SubElement(effects, SVG + "circle", {
+        "class": "rf-restart-relay", "cx": str(x), "cy": str(y), "r": "4",
+    })
+    css = render("rf-restart-relay", {
+        D(0): "opacity:0;" + translate(0, 0),
+        reset - 170: "opacity:0;animation-timing-function:ease-in;" + translate(0, 0),
+        reset + 5: "opacity:.52;" + translate(dx * D(".25"), dy * D(".25") - rise),
+        duration - 145: "opacity:.39;animation-timing-function:ease-out;" + translate(dx * D(".78"), dy * D(".78") - rise),
+        duration - 35: "opacity:.19;" + translate(dx, dy),
+        duration: "opacity:0;" + translate(dx, dy),
+    }, duration)
+    return css + (
+        ".rf-restart-relay{fill:none;stroke:var(--cs);stroke-width:1.35px;"
+        f"animation:rf-restart-relay {duration}ms linear infinite}}"
     )
 
 
@@ -709,6 +737,7 @@ def add_effects(root, cells, segments, style):
     radius = wave_radius(origin, clip)
     head_track = movement(round_corners(frames[tracks[0]]), rounded_path, end, impact, reset, duration)
     route, timeline, gaps = shared_route(head_track, frames, tracks, segments, impact)
+    arrival = tail_arrival(timeline, first_cell, gaps[-1])
     restore_starts = {}
     for cell in cells:
         classes = cell.get("class").split()
@@ -750,7 +779,8 @@ def add_effects(root, cells, segments, style):
         css += f".{name}{{fill:var(--cs);opacity:{opacity};animation:{name} {duration}ms linear infinite}}"
         if index == 0:
             css += f".{name}{{stroke:#fff;stroke-opacity:.42;stroke-width:.65px}}"
-            css += restart_glow(snake, echo, name, duration)
+            css += restart_glow(snake, echo, name, first_cell, arrival, duration)
+            relay_target = tuple(a + b for a, b in zip(rect_center(echo), coords(trace[D(0)])))
         css += render(envelope, {
             D(0): "opacity:0",
             D(delay): "opacity:0;animation-timing-function:ease-out",
@@ -780,12 +810,12 @@ def add_effects(root, cells, segments, style):
         root, cells, frames, restore_starts, timeline, gaps[-1], first_cell, end, restore_at, duration
     )
     css += pulses
-    arrival = tail_arrival(timeline, first_cell, gaps[-1])
     css += opening_accents(
         root, cells, segments[0], head_track, tail, updated[tracks[-1]], first_cell, arrival, duration
     )
     css += combo_handoff(root, segments[0], head_track, charge, end, restore_at, duration)
     css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration, charge)
+    css += restart_relay(root, origin, relay_target, clip, reset, duration)
     css += collision_effect(root, center_x, wall, impact, burst, duration)
     style.text = css + static_view(consumed, frames)
 
