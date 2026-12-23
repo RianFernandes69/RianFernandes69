@@ -808,7 +808,7 @@ def continuous_restart(root, origin, tail, tail_track, first_cell, arrival, rese
     )
 
 
-def tail_spread(snake, segments, tracks, first_cell, arrival, duration):
+def tail_spread(snake, segments, tracks, handoff, first_cell, arrival, duration):
     css = [".rf-tail-spread{fill:none;stroke:var(--cs);stroke-width:1.4px}"]
     for index, (segment, track) in enumerate(zip(reversed(segments), reversed(tracks))):
         name = f"rf-tail-spread-{index}"
@@ -816,7 +816,7 @@ def tail_spread(snake, segments, tracks, first_cell, arrival, duration):
         clone.set("class", f"rf-tail-spread {name}")
         clone.attrib.pop("opacity", None)
         snake.append(clone)
-        start = D(85 + 95 * index)
+        start = handoff - 70 + 95 * index
         peak = D(".53") + D(".08") * min(index, 4)
         carry = D(".14") + D(".05") * min(index, 4)
         css.append(render(name, {
@@ -847,7 +847,7 @@ def trail_feed(first_cell, arrival, duration):
     }, duration)
 
 
-def spawn_halo(root, head, head_track, clip, first_cell, duration):
+def spawn_halo(root, head, head_track, tail, tail_track, clip, first_cell, duration):
     effects = root.find(f"{SVG}g[@class='rf-effects']")
     center = rect_center(head)
     top = D(clip.get("y"))
@@ -857,16 +857,34 @@ def spawn_halo(root, head, head_track, clip, first_cell, duration):
         None,
     )
     if entry is None:
-        return ""
+        return "", D(155)
     time, x = entry
+    y = top + 4
+    tail_center = rect_center(tail)
+    tail_entry = next(
+        (time for time, point in sample_opening(tail_track, first_cell)
+         if tail_center[1] + point[1] >= top + 2),
+        time + 260,
+    )
+    handoff = max(time + 260, tail_entry)
+    tail_x, tail_y = (
+        base + offset for base, offset in zip(tail_center, coords(position(tail_track, handoff)))
+    )
+    dx, dy = tail_x - x, tail_y - y
     ET.SubElement(effects, SVG + "ellipse", {
-        "class": "rf-spawn-halo", "cx": str(x), "cy": str(top + 4), "rx": "9", "ry": "4",
+        "class": "rf-spawn-halo", "cx": str(x), "cy": str(y), "rx": "9", "ry": "4",
     })
     seam = "opacity:.18;transform:scale(.68)"
+    target = translate(dx, dy).split(":", 1)[1]
     css = render("rf-spawn-halo", {
         D(0): seam,
-        time + 38: "opacity:.65;transform:scale(1.14);animation-timing-function:ease-out",
-        time + 320: "opacity:0;transform:scale(2.1)",
+        time + 45: "opacity:.67;transform:scale(1.14);animation-timing-function:ease-in-out",
+        handoff - 80: (
+            f"opacity:.60;{translate(dx * D('.62'), dy * D('.62'))} scale(.72);"
+            "animation-timing-function:ease-out"
+        ),
+        handoff: f"opacity:.52;transform:{target} scale(.49);animation-timing-function:ease-out",
+        handoff + 115: f"opacity:0;transform:{target} scale(.36)",
         duration - 105: "opacity:0;transform:scale(.68);animation-timing-function:ease-in-out",
         duration: seam,
     }, duration)
@@ -874,7 +892,7 @@ def spawn_halo(root, head, head_track, clip, first_cell, duration):
         ".rf-spawn-halo{fill:none;stroke:var(--cs);stroke-width:1.35px;"
         "transform-box:fill-box;transform-origin:center;"
         f"animation:rf-spawn-halo {duration}ms linear infinite}}"
-    )
+    ), handoff
 
 
 def add_effects(root, cells, segments, style):
@@ -1001,11 +1019,12 @@ def add_effects(root, cells, segments, style):
     css += opening_accents(
         root, cells, segments[0], head_track, tail, updated[tracks[-1]], first_cell, arrival, duration
     )
-    css += spawn_halo(root, segments[0], head_track, clip, first_cell, duration)
+    spawn, handoff = spawn_halo(root, segments[0], head_track, tail, updated[tracks[-1]], clip, first_cell, duration)
+    css += spawn
     css += combo_handoff(root, segments[0], head_track, charge, end, restore_at, duration)
     css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration, charge)
     css += continuous_restart(root, origin, tail, updated[tracks[-1]], first_cell, arrival, reset, duration)
-    css += tail_spread(snake, segments, tracks, first_cell, arrival, duration)
+    css += tail_spread(snake, segments, tracks, handoff, first_cell, arrival, duration)
     css += collision_effect(root, center_x, wall, impact, burst, duration)
     style.text = css + static_view(consumed, frames)
 
