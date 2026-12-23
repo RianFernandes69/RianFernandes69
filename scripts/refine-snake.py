@@ -401,14 +401,19 @@ def collected_glow(pulses, collections, origin, wave_at, duration):
     lights = ET.Element(SVG + "g", {"class": "rf-collected-lights", "clip-path": "url(#rf-grid-clip)"})
     pulses.insert(0, lights)
     css = [".rf-collected-light{fill:var(--cs);opacity:0}"]
-    for index, (eaten, (x, y)) in enumerate(collections):
+    ordered = sorted(collections)
+    arrivals = []
+    for index, (eaten, (x, y)) in enumerate(ordered):
         name = f"rf-collected-{index}"
         ET.SubElement(lights, SVG + "circle", {
             "class": f"rf-collected-light {name}", "cx": str(x), "cy": str(y), "r": "1.7",
         })
         dx, dy = origin[0] - x, origin[1] - y
-        wait = max(D(0), D(105) - distance((x, y), origin) / 7)
-        depart = min(wave_at - 40, max(eaten + 110, wave_at - 510 + wait))
+        remaining = len(ordered) - index - 1
+        arrival = max(eaten + 32, wave_at - 8 - D(300) * remaining / max(1, len(ordered) - 1))
+        arrivals.append(arrival)
+        travel = D(105) + min(D(360), distance((x, y), origin) / 2)
+        depart = min(arrival - 24, max(eaten + 75, arrival - travel))
         lit = min(eaten + 115, depart)
         home = translate(0, 0)
         target = translate(dx, dy)
@@ -417,11 +422,30 @@ def collected_glow(pulses, collections, origin, wave_at, duration):
             eaten: "opacity:0;animation-timing-function:ease-out;" + home,
             lit: "opacity:.28;" + home,
             depart: "opacity:.28;animation-timing-function:cubic-bezier(.45,0,.7,1);" + home,
-            wave_at: "opacity:.46;animation-timing-function:ease-out;" + target,
-            wave_at + 85: "opacity:0;" + target,
+            arrival: "opacity:.56;animation-timing-function:ease-out;" + target,
+            arrival + 55: "opacity:0;" + target,
             duration: "opacity:0;" + target,
         }, duration))
         css.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
+    if arrivals:
+        ET.SubElement(lights, SVG + "circle", {
+            "class": "rf-wave-core", "cx": str(origin[0]), "cy": str(origin[1]), "r": "5",
+        })
+        core = {
+            D(0): "opacity:0;transform:scale(.32)",
+            max(D(0), arrivals[0] - 20): "opacity:0;transform:scale(.32)",
+        }
+        for index, arrival in enumerate(arrivals, 1):
+            fraction = D(index) / len(arrivals)
+            core[arrival] = f"opacity:{D('.22') + D('.69') * fraction:.3f};transform:scale({D('.38') + D('.91') * fraction:.3f})"
+        core[wave_at] = "opacity:.92;transform:scale(1.35);animation-timing-function:ease-out"
+        core[wave_at + 130] = "opacity:0;transform:scale(2.24)"
+        core[duration] = "opacity:0;transform:scale(2.24)"
+        css.append(render("rf-wave-core", core, duration))
+        css.append(
+            ".rf-wave-core{fill:var(--cs);transform-box:fill-box;transform-origin:center;"
+            f"animation:rf-wave-core {duration}ms linear infinite}}"
+        )
     return "".join(css)
 
 
