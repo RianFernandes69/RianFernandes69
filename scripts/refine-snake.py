@@ -34,7 +34,7 @@ def static_view(consumed, frames):
     return (
         "@media(prefers-reduced-motion:reduce){"
         "svg *{animation:none!important}"
-        ".rf-snake,.rf-impact,.rf-sparks,.rf-pulses{display:none}"
+        ".rf-snake,.rf-impact,.rf-sparks,.rf-pulses,.rf-effects{display:none}"
         + colors + "}"
     )
 
@@ -372,6 +372,59 @@ def contribution_pulses(root, cells, frames, restore_starts, end, duration):
     return "".join(css)
 
 
+def cycle_accents(root, clip, head, head_track, first_cell, restore_at, reset, duration):
+    left, top, width, height = (D(clip.get(key)) for key in ("x", "y", "width", "height"))
+    defs = root.find(SVG + "defs")
+    gradient = ET.SubElement(defs, SVG + "linearGradient", id="rf-sweep-paint")
+    for offset, opacity in (("0", "0"), (".5", ".32"), ("1", "0")):
+        ET.SubElement(gradient, SVG + "stop", {
+            "offset": offset, "stop-color": "var(--cs)", "stop-opacity": opacity,
+        })
+
+    effects = ET.Element(SVG + "g", {
+        "class": "rf-effects", "clip-path": "url(#rf-grid-clip)", "aria-hidden": "true",
+    })
+    snake_layer = root.find(f"{SVG}g[@clip-path]")
+    root.insert(list(root).index(snake_layer), effects)
+    band_width = D(76)
+    ET.SubElement(effects, SVG + "rect", {
+        "class": "rf-sweep", "x": str(left - band_width), "y": str(top),
+        "width": str(band_width), "height": str(height), "fill": "url(#rf-sweep-paint)",
+    })
+    css = render("rf-sweep", {
+        D(0): "opacity:0;" + translate(0, 0),
+        restore_at: "opacity:0;" + translate(0, 0),
+        restore_at + 135: "opacity:.72;" + translate(width / 5, 0),
+        reset - 110: "opacity:.64;" + translate(width, 0),
+        reset: "opacity:0;" + translate(width + band_width, 0),
+        duration: "opacity:0;" + translate(width + band_width, 0),
+    }, duration)
+    css += f".rf-sweep{{animation:rf-sweep {duration}ms linear infinite}}"
+
+    x, y = (
+        a + b for a, b in zip(rect_center(head), coords(position(head_track, first_cell).split(";", 1)[0]))
+    )
+    for index, delay in enumerate((0, 70)):
+        name = f"rf-first-ring-{index}"
+        start = first_cell + delay
+        ET.SubElement(effects, SVG + "circle", {
+            "class": name, "cx": str(x), "cy": str(y), "r": "6",
+        })
+        css += render(name, {
+            D(0): "opacity:0;transform:scale(.6)",
+            start: "opacity:0;transform:scale(.6)",
+            start + 48: f"opacity:{'.60' if index == 0 else '.30'};transform:scale(1.1);animation-timing-function:ease-out",
+            start + 320: "opacity:0;transform:scale(2.25)",
+            duration: "opacity:0;transform:scale(2.25)",
+        }, duration)
+        css += (
+            f".{name}{{fill:none;stroke:var(--cs);stroke-width:1.1px;"
+            "transform-box:fill-box;transform-origin:center;"
+            f"animation:{name} {duration}ms linear infinite}}"
+        )
+    return css
+
+
 def add_effects(root, cells, segments, style):
     source = style.text or ""
     durations = {name: D(ms) for _, name, ms in DURATION.findall(source)}
@@ -453,6 +506,8 @@ def add_effects(root, cells, segments, style):
         trace = follow_route(route, timeline, gap, echo, impact, reset, duration)
         css += render(name, trace, duration)
         css += f".{name}{{fill:var(--cs);opacity:{opacity};animation:{name} {duration}ms linear infinite}}"
+        if index == 0:
+            css += f".{name}{{stroke:#fff;stroke-opacity:.42;stroke-width:.65px}}"
         css += render(envelope, {
             D(0): "opacity:0",
             D(delay): "opacity:0;animation-timing-function:ease-out",
@@ -479,6 +534,7 @@ def add_effects(root, cells, segments, style):
     segments[0].set("class", f"{segments[0].get('class')} rf-head")
     css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
     css += contribution_pulses(root, cells, frames, restore_starts, end, duration)
+    css += cycle_accents(root, clip, segments[0], head_track, first_cell, restore_at, reset, duration)
     css += collision_effect(root, center_x, wall, impact, burst, duration)
     style.text = css + static_view(consumed, frames)
 
