@@ -391,6 +391,28 @@ def clipped_group(root, cells, segments):
     return group, snake
 
 
+def combo_glow(beats, restore_at, wave_time, duration):
+    """Keep each combo's gain until the expanding ring takes over."""
+    frames = {D(0): "opacity:0", duration: "opacity:0"}
+    level = D(0)
+    for index, beat in enumerate(beats, 1):
+        following = beats[index] if index < len(beats) else restore_at
+        rise = min(D(175), (following - beat) * D(".8"))
+        frames[beat] = f"opacity:{level:.5f};animation-timing-function:ease-in-out"
+        level = D(index) / len(beats)
+        frames[beat + rise] = f"opacity:{level:.5f}"
+    if beats:
+        frames[restore_at] = "opacity:1;animation-timing-function:ease-in-out"
+        for step in range(1, 13):
+            progress = D(step) / 12
+            # The ring has a residual floor. Fade only the extra glow to zero.
+            weight = (wave_light(progress) - wave_light(D(1))) / (wave_light(D(0)) - wave_light(D(1)))
+            frames[restore_at + wave_time * progress] = f"opacity:{weight:.5f}"
+    return render("rf-wake-charge", frames, duration) + (
+        f".rf-wake-charge{{animation:rf-wake-charge {duration}ms linear infinite}}"
+    )
+
+
 def continuous_trail(layer, route, timeline, gap, wall_point, path, first_cell, end, impact, duration):
     """One closed stroke follows the tail, the wall pulse and the return to spawn."""
     points = [point for _, point in route]
@@ -414,14 +436,19 @@ def continuous_trail(layer, route, timeline, gap, wall_point, path, first_cell, 
     # Reverse the closed curve so each dash extends behind its animated tip.
     # One period is exactly one lap, including at the 100% -> 0% boundary.
     curve = "M" + " L".join(f"{x:.5f},{y:.5f}" for x, y in reversed(points)) + " Z"
-    for span, width, opacity in TRAIL:
-        ET.SubElement(layer, SVG + "path", {
-            "d": curve, "pathLength": f"{length:.5f}", "stroke-width": width,
-            "opacity": opacity, "stroke-dasharray": f"{span} {length - span:.5f}",
-        })
+    glow = ET.SubElement(layer, SVG + "g", {"class": "rf-wake-charge"})
+    # Both the soft edge and the bright core share the wake's exact dash position.
+    for target, strokes in ((layer, TRAIL), (glow, ((35, "11", ".08"), (28, "14", ".10"),
+                                                  (21, "16", ".12"), (19, "3", ".34")))):
+        for span, width, opacity in strokes:
+            ET.SubElement(target, SVG + "path", {
+                "d": curve, "pathLength": f"{length:.5f}", "stroke-width": width,
+                "opacity": opacity, "stroke-dasharray": f"{span} {length - span:.5f}",
+            })
     offsets = {time: f"stroke-dashoffset:{advance:.5f}px" for time, advance in advances.items()}
     css = trail_feed(first_cell, end, impact, duration, points, lengths, advances)
     return css + render("rf-wake-motion", offsets, duration) + (
+        ".rf-wake-charge path:last-child{stroke:#fff}"
         ".rf-wake path{fill:none;stroke:var(--cs);stroke-linecap:round;stroke-linejoin:round;"
         f"animation:rf-wake-motion {duration}ms linear infinite,rf-trail-feed {duration}ms linear infinite}}"
     )
@@ -1377,6 +1404,7 @@ def add_effects(root, cells, segments, style):
     css += spawn
     css += combo_handoff(root, segments[0], head_track, charge, collections, origin, end, restore_at, duration, returns)
     css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration, max(0, len(beats) - 1), front)
+    css += combo_glow(beats, restore_at, wave_time, duration)
     css += continuous_restart(
         root, route, timeline, gaps[-1], (center_x, wall + 5), formation, updated, first_cell, arrival, end, impact, duration
     )

@@ -52,6 +52,7 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |
           for theme in light dark; do
+            cp "dist/snake-coleta-leve-$theme.svg" "dist/snake-combo-luz-$theme.svg"
             cp "dist/snake-coleta-leve-$theme.svg" "dist/snake-rastro-curvo-$theme.svg"
             cp "dist/snake-coleta-leve-$theme.svg" "dist/snake-ciclo-fluido-$theme.svg"
             cp "dist/snake-coleta-leve-$theme.svg" "dist/snake-curva-luz-$theme.svg"
