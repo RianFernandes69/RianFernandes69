@@ -45,9 +45,9 @@ Sigo estudando SQLite, estruturação de aplicações em Python e desenvolviment
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/refs/heads/output/snake-rastro-curvo-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/refs/heads/output/snake-rastro-curvo-light.svg">
-    <img alt="Animação das contribuições do GitHub" src="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/refs/heads/output/snake-rastro-curvo-light.svg" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/refs/heads/output/snake-combo-luz-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/refs/heads/output/snake-combo-luz-light.svg">
+    <img alt="Animação das contribuições do GitHub" src="https://raw.githubusercontent.com/RianFernandes69/RianFernandes69/refs/heads/output/snake-combo-luz-light.svg" width="100%">
   </picture>
 </p>
 
