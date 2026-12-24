@@ -953,7 +953,48 @@ def completion_flash(root, origin, radius, end, restore_at, wave_time, duration,
     return "".join(css)
 
 
-def continuous_restart(root, wall_point, formation, updated, first_cell, arrival, impact, duration):
+def return_lights(effects, cells, wall_point, path, end, duration):
+    """Illuminate the original calendar with a separate, fading layer along the actual return."""
+    tiles = ET.SubElement(effects, SVG + "g", {"class": "rf-return-tiles"})
+    grid = {(D(cell.get("x")), D(cell.get("y"))): cell for cell in cells}
+    left = min(x for x, _ in grid)
+    top = min(y for _, y in grid)
+    route = {time: value for time, value in path.items() if time >= end}
+    entries = {}
+    for time, (dx, dy) in sample_opening(route, duration):
+        x = wall_point[0] + dx
+        y = max(top, wall_point[1] + dy)
+        key = (left + ((x - left + 2) // CELL_STEP) * CELL_STEP,
+               top + ((y - top + 2) // CELL_STEP) * CELL_STEP)
+        if key in grid and (key not in entries or time - entries[key][-1] > 380):
+            entries.setdefault(key, []).append(time)
+
+    css = [".rf-return-tile{fill:var(--cs);fill-opacity:.26;stroke:var(--cs);"
+           "stroke-width:1.12px;opacity:0}"]
+    for index, (key, visits) in enumerate(entries.items()):
+        name = f"rf-return-tile-{index}"
+        tile = deepcopy(grid[key])
+        tile.set("class", f"rf-return-tile {name}")
+        tile.set("width", str(CELL_SIZE))
+        tile.set("height", str(CELL_SIZE))
+        tiles.append(tile)
+        marks = {D(0), duration}
+        for time in visits:
+            marks.update(t % duration for t in (time - 45, time + 50, time + 310))
+        frames = {}
+        for time in marks:
+            strength = D(0)
+            for visit in visits:
+                elapsed = (time - visit + duration + 45) % duration
+                if elapsed < 355:
+                    strength = max(strength, min(elapsed / 95, (355 - elapsed) / 260))
+            frames[time] = f"opacity:{strength * D('.56'):.4f}"
+        css.append(render(name, frames, duration))
+        css.append(f".{name}{{animation:{name} {duration}ms ease-in-out infinite}}")
+    return "".join(css)
+
+
+def continuous_restart(root, cells, wall_point, formation, updated, first_cell, arrival, end, impact, duration):
     effects = root.find(f"{SVG}g[@class='rf-effects']")
     finish = arrival + 220
     x, y = wall_point
@@ -982,8 +1023,11 @@ def continuous_restart(root, wall_point, formation, updated, first_cell, arrival
     at_finish = translate(*local(head, position(updated[head_track], finish)))
     path.update({
         finish: at_finish + ";animation-timing-function:steps(1,end)",
-        impact: translate(0, 0),
         impact + 42: translate(0, 0),
+    })
+    path.update({
+        time: translate(*local(head, value.split(";", 1)[0]))
+        for time, value in updated[head_track].items() if end <= time <= impact
     })
     # A single halo peels away from the wall and reaches the tail at the seam.
     departure = impact + 42
@@ -995,7 +1039,8 @@ def continuous_restart(root, wall_point, formation, updated, first_cell, arrival
         y = 3 * remaining ** 2 * t * 18 + 3 * remaining * t * t * (dy + 15) + t ** 3 * dy
         path[departure + (duration - departure) * fraction] = translate(x, y)
     path[duration] = start
-    css = render("rf-loop-carrier", path, duration)
+    css = return_lights(effects, cells, wall_point, path, end, duration)
+    css += render("rf-loop-carrier", path, duration)
     css += f".rf-loop-carrier{{animation:rf-loop-carrier {duration}ms linear infinite}}"
 
     seam = "opacity:.64;transform:scale(1)"
@@ -1006,7 +1051,9 @@ def continuous_restart(root, wall_point, formation, updated, first_cell, arrival
         first_cell: "opacity:.34;transform:scale(.91);animation-timing-function:ease-out",
         arrival: "opacity:.56;transform:scale(1.18);animation-timing-function:ease-out",
         finish: "opacity:0;transform:scale(1.6)",
-        impact: "opacity:0;transform:scale(.72);animation-timing-function:ease-out",
+        end: "opacity:0;transform:scale(1.55);animation-timing-function:ease-out",
+        end + 90: "opacity:.72;transform:scale(1.29);animation-timing-function:ease-out",
+        impact: "opacity:.54;transform:scale(1.12);animation-timing-function:ease-out",
         impact + 58: "opacity:.73;transform:scale(1.13);animation-timing-function:ease-in-out",
         duration - 175: "opacity:.68;transform:scale(1.04)",
         duration: seam,
@@ -1308,7 +1355,7 @@ def add_effects(root, cells, segments, style):
     css += combo_handoff(root, segments[0], head_track, charge, collections, origin, end, restore_at, duration, returns)
     css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration, max(0, len(beats) - 1), front)
     css += continuous_restart(
-        root, (center_x, wall + 5), formation, updated, first_cell, arrival, impact, duration
+        root, cells, (center_x, wall + 5), formation, updated, first_cell, arrival, end, impact, duration
     )
     css += tail_spread(snake, segments, tracks, handoff, first_cell, arrival, duration)
     css += head_focus(snake, segments[0], tracks[0], formation[-1][0], first_cell, duration)
