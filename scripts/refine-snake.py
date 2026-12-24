@@ -932,9 +932,9 @@ def tail_spread(snake, segments, tracks, handoff, first_cell, arrival, duration)
     return "".join(css)
 
 
-def head_focus(snake, head, track, handoff, segment_count, first_cell, duration):
+def head_focus(snake, head, track, formed_at, first_cell, duration):
     release = first_release(first_cell)
-    gather = min(handoff + 35 + 95 * (segment_count - 1), release - 90)
+    gather = min(formed_at + 60, release - 90)
     if gather < 0:
         return ""
     carrier = ET.SubElement(snake, SVG + "g", {"class": "rf-head-focus-carrier", "aria-hidden": "true"})
@@ -944,7 +944,7 @@ def head_focus(snake, head, track, handoff, segment_count, first_cell, duration)
     })
     css = render("rf-head-focus", {
         D(0): "opacity:0;transform:scale(1.25)",
-        gather: "opacity:0;transform:scale(1.25);animation-timing-function:ease-out",
+        gather: "opacity:.18;transform:scale(1.19);animation-timing-function:ease-out",
         min(gather + 160, release - 36): "opacity:.66;transform:scale(.88)",
         release: "opacity:.48;transform:scale(.62);animation-timing-function:ease-in-out",
         first_cell - 35: "opacity:0;transform:scale(.36)",
@@ -1018,8 +1018,8 @@ def spawn_halo(root, head, head_track, tail, tail_track, clip, first_cell, durat
     ), handoff
 
 
-def respawn_body(formation, duration):
-    css = []
+def respawn_body(snake, formation, duration):
+    css = [".rf-formation-ring{fill:none;stroke:var(--cs);stroke-width:1.25px}"]
     for index, (start, segment, track) in enumerate(formation):
         name = f"rf-respawn-{index}"
         segment.set("class", f"{segment.get('class')} {name}")
@@ -1029,7 +1029,7 @@ def respawn_body(formation, duration):
         css.append(render(name, {
             D(0): seam,
             start: seam + ";animation-timing-function:ease-out",
-            start + 105: f"opacity:{strength * D('.78')};scale:.96;animation-timing-function:ease-in-out",
+            start + 105: f"opacity:{strength * D('.78')};scale:1.018;animation-timing-function:ease-in-out",
             start + 210: f"opacity:{strength};scale:1",
             duration - 225: f"opacity:{strength};scale:1;animation-timing-function:ease-in-out",
             duration: seam,
@@ -1037,6 +1037,22 @@ def respawn_body(formation, duration):
         css.append(
             f".{name}{{transform-box:fill-box;transform-origin:center;"
             f"animation:{track} {duration}ms linear infinite,{name} {duration}ms linear infinite}}"
+        )
+        ring = f"rf-formation-ring-{index}"
+        outline = deepcopy(segment)
+        outline.set("class", f"rf-formation-ring {ring}")
+        outline.attrib.pop("opacity", None)
+        snake.append(outline)
+        css.append(render(ring, {
+            D(0): "opacity:0;scale:.72",
+            start: "opacity:0;scale:.72;animation-timing-function:ease-out",
+            start + 58: "opacity:.45;scale:1.02;animation-timing-function:ease-out",
+            start + 185: "opacity:0;scale:1.23",
+            duration: "opacity:0;scale:.72",
+        }, duration))
+        css.append(
+            f".{ring}{{transform-box:fill-box;transform-origin:center;"
+            f"animation:{track} {duration}ms linear infinite,{ring} {duration}ms linear infinite}}"
         )
     return "".join(css)
 
@@ -1161,7 +1177,7 @@ def add_effects(root, cells, segments, style):
         segment.set("opacity", f"{opacity:.3f}")
     segments[0].set("class", f"{segments[0].get('class')} rf-head")
     css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
-    css += respawn_body(formation, duration)
+    css += respawn_body(snake, formation, duration)
     pulses, charge, collections = contribution_pulses(
         root, cells, frames, restore_starts, timeline, gaps[-1], segments[0], head_track,
         first_cell, end, origin, restore_at, wave_time, duration
@@ -1178,7 +1194,7 @@ def add_effects(root, cells, segments, style):
         root, (center_x, wall + 5), formation, updated, first_cell, arrival, impact, duration
     )
     css += tail_spread(snake, segments, tracks, handoff, first_cell, arrival, duration)
-    css += head_focus(snake, segments[0], tracks[0], handoff, len(segments), first_cell, duration)
+    css += head_focus(snake, segments[0], tracks[0], formation[-1][0], first_cell, duration)
     css += collision_effect(root, center_x, wall, impact, burst, duration)
     style.text = css + static_view(consumed, frames)
 
