@@ -140,6 +140,55 @@ def slow_collection(frames, head, first, last, original):
     return updated, retime(last), retime(original)
 
 
+def inside_calendar(track, clip, end):
+    """Fold off-grid detours inward before rounding corners and tracing the body."""
+    bounds = [
+        (D(clip.get(axis)), D(clip.get(axis)) + D(clip.get(size)) - CELL_STEP)
+        for axis, size in (("x", "width"), ("y", "height"))
+    ]
+    limited = {}
+    entered = False
+    previous = None
+    for time, value in sorted(track.items()):
+        point = coords(value)
+        if time > end:
+            limited[time] = value
+            continue
+        if not entered:
+            entered = all(lo <= p <= hi for p, (lo, hi) in zip(point, bounds))
+        if not entered:
+            # Preserve the opening pose above the calendar.
+            limited[time] = value
+            continue
+        if previous is not None:
+            before, start = previous
+            # The generator can compress several straight steps into one frame.
+            # Split at the wall so the reflected section cannot skip a border cell.
+            for a, b, (lo, hi) in zip(start, point, bounds):
+                for wall in (lo, hi):
+                    if min(a, b) < wall < max(a, b):
+                        fraction = (wall - a) / (b - a)
+                        crossing = tuple(x + (y - x) * fraction for x, y in zip(start, point))
+                        limited[before + (time - before) * fraction] = translate(*fold_point(crossing, bounds))
+        limited[time] = translate(*fold_point(point, bounds))
+        previous = time, point
+    return dict(sorted(limited.items()))
+
+
+def fold_point(point, bounds):
+    result = []
+    for value, (low, high) in zip(point, bounds):
+        if high <= low:
+            result.append(low)
+            continue
+        if value < low:
+            value = low + (low - value)
+        elif value > high:
+            value = high - (value - high)
+        result.append(min(high, max(low, value)))
+    return tuple(result)
+
+
 def return_path(head_frames, head, clip, end):
     x, y = coords(position(head_frames, end))
     left, top = (D(clip.get(axis)) for axis in ("x", "y"))
@@ -272,7 +321,7 @@ def restore(frames, end, restore_at, restore_end, duration, initial):
 
 
 def clipped_group(root, cells, segments):
-    # Keep the same grid clipping as the original profile workflow.
+    # The grid remains fixed. The head route is corrected before generating the body.
     left = min(D(cell.get("x")) for cell in cells) - 2
     top = min(D(cell.get("y")) for cell in cells) - 2
     right = max(D(cell.get("x")) for cell in cells) + CELL_SIZE + 2
@@ -1248,6 +1297,7 @@ def add_effects(root, cells, segments, style):
     frames, end, original = slow_collection(frames, tracks[0], first_cell, end, original)
     _, snake = clipped_group(root, cells, segments)
     clip = root.find(f"{SVG}defs/{SVG}clipPath/{SVG}rect")
+    frames[tracks[0]] = inside_calendar(frames[tracks[0]], clip, end)
     path, impact, center_x, wall = return_path(frames[tracks[0]], segments[0], clip, end)
     rounded_path = round_corners({end: position(frames[tracks[0]], end), **path})
     burst = impact + BURST_DELAY
