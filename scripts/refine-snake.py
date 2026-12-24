@@ -95,8 +95,9 @@ def round_corners(frames):
         leave = tuple(b - a for a, b in zip(corner, after))
         if not any(enter) or not any(leave) or sum(a * b for a, b in zip(enter, leave)):
             continue
-        lead = min((turn - left) / 3, D(56))
-        follow = min((right - turn) / 3, D(56))
+        # Limit both the time and the distance trimmed from long straight runs.
+        lead = min((turn - left) * D(".44"), D(80), (turn - left) * 8 / max(map(abs, enter)))
+        follow = min((right - turn) * D(".44"), D(80), (right - turn) * 8 / max(map(abs, leave)))
         start = tuple(p - v * lead / (turn - left) for p, v in zip(corner, enter))
         finish = tuple(p + v * follow / (right - turn) for p, v in zip(corner, leave))
         first_control = tuple(a + D(".78") * (b - a) for a, b in zip(start, corner))
@@ -141,7 +142,7 @@ def slow_collection(frames, head, first, last, original):
 
 
 def inside_calendar(track, clip, end):
-    """Fold off-grid detours inward before rounding corners and tracing the body."""
+    """Join wall crossings without reflecting the head back into its body."""
     bounds = [
         (D(clip.get(axis)), D(clip.get(axis)) + D(clip.get(size)) - CELL_STEP)
         for axis, size in (("x", "width"), ("y", "height"))
@@ -151,42 +152,27 @@ def inside_calendar(track, clip, end):
     previous = None
     for time, value in sorted(track.items()):
         point = coords(value)
-        if time > end:
+        inside = all(lo <= p <= hi for p, (lo, hi) in zip(point, bounds))
+        if time > end or (not entered and not inside):
             limited[time] = value
             continue
-        if not entered:
-            entered = all(lo <= p <= hi for p, (lo, hi) in zip(point, bounds))
-        if not entered:
-            # Preserve the opening pose above the calendar.
-            limited[time] = value
-            continue
+        entered = True
         if previous is not None:
             before, start = previous
-            # The generator can compress several straight steps into one frame.
-            # Split at the wall so the reflected section cannot skip a border cell.
             for a, b, (lo, hi) in zip(start, point, bounds):
                 for wall in (lo, hi):
                     if min(a, b) < wall < max(a, b):
                         fraction = (wall - a) / (b - a)
                         crossing = tuple(x + (y - x) * fraction for x, y in zip(start, point))
-                        limited[before + (time - before) * fraction] = translate(*fold_point(crossing, bounds))
-        limited[time] = translate(*fold_point(point, bounds))
+                        if all(l <= v <= h for v, (l, h) in zip(crossing, bounds)):
+                            limited[before + (time - before) * fraction] = translate(*crossing)
+        # Leave the full detour time for the glide between entry and exit.
+        # The body and trail then traverse this same curve by arc length.
+        if inside:
+            limited[time] = value
         previous = time, point
+    limited[end] = track[end]
     return dict(sorted(limited.items()))
-
-
-def fold_point(point, bounds):
-    result = []
-    for value, (low, high) in zip(point, bounds):
-        if high <= low:
-            result.append(low)
-            continue
-        if value < low:
-            value = low + (low - value)
-        elif value > high:
-            value = high - (value - high)
-        result.append(min(high, max(low, value)))
-    return tuple(result)
 
 
 def return_path(head_frames, head, clip, end):
@@ -729,7 +715,7 @@ def tail_arrival(timeline, first_cell, gap):
     return times[index - 1] + (times[index] - times[index - 1]) * fraction
 
 
-def opening_accents(root, cells, head, head_track, tail, tail_track, first_cell, arrival, duration):
+def opening_accents(root, head, head_track, tail, tail_track, first_cell, arrival, duration):
     effects = ET.Element(SVG + "g", {
         "class": "rf-effects", "clip-path": "url(#rf-grid-clip)", "aria-hidden": "true",
     })
@@ -779,48 +765,7 @@ def opening_accents(root, cells, head, head_track, tail, tail_track, first_cell,
             "transform-box:fill-box;transform-origin:center;"
             f"animation:{name} {duration}ms linear infinite}}"
         )
-    css += opening_tiles(effects, cells, rect_center(tail), tail_track, first_cell, arrival, duration)
     return css
-
-
-def opening_tiles(effects, cells, center, tail_track, first_cell, arrival, duration):
-    empty = [
-        (D(cell.get("x")), D(cell.get("y")))
-        for cell in cells if len(cell.get("class", "").split()) == 1
-    ]
-    top_row = min(D(cell.get("y")) for cell in cells)
-    visited = set()
-    styles = []
-    for time, point in sample_opening(tail_track, arrival):
-        if time >= arrival:
-            break
-        x, y = (a + b for a, b in zip(center, point))
-        # The opening path can run above the grid. Let the row below catch that light.
-        y = max(y, top_row + D(CELL_SIZE) / 2)
-        for left, top in empty:
-            if (left, top) in visited or not (left <= x < left + CELL_SIZE and top <= y < top + CELL_SIZE):
-                continue
-            name = f"rf-opening-tile-{len(visited)}"
-            visited.add((left, top))
-            ET.SubElement(effects, SVG + "rect", {
-                "class": f"rf-opening-tile {name}", "x": str(left + 1), "y": str(top + 1),
-                "width": str(CELL_SIZE - 2), "height": str(CELL_SIZE - 2), "rx": "2",
-            })
-            finish = min(time + 430, arrival + 190)
-            peak = ".72" if time >= first_cell else ".62"
-            styles.append(render(name, {
-                D(0): "opacity:0",
-                time: "opacity:0",
-                time + 85: f"opacity:{peak};animation-timing-function:ease-out",
-                finish: "opacity:0",
-                duration: "opacity:0",
-            }, duration))
-            styles.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
-            break
-    return (
-        ".rf-opening-tile{opacity:0;fill:none;stroke:var(--cs);stroke-width:1.15px}"
-        + "".join(styles)
-    )
 
 
 def sample_opening(track, until):
@@ -1002,48 +947,7 @@ def completion_flash(root, origin, radius, end, restore_at, wave_time, duration,
     return "".join(css)
 
 
-def return_lights(effects, cells, wall_point, path, end, duration):
-    """Illuminate the original calendar with a separate, fading layer along the actual return."""
-    tiles = ET.SubElement(effects, SVG + "g", {"class": "rf-return-tiles"})
-    grid = {(D(cell.get("x")), D(cell.get("y"))): cell for cell in cells}
-    left = min(x for x, _ in grid)
-    top = min(y for _, y in grid)
-    route = {time: value for time, value in path.items() if time >= end}
-    entries = {}
-    for time, (dx, dy) in sample_opening(route, duration):
-        x = wall_point[0] + dx
-        y = max(top, wall_point[1] + dy)
-        key = (left + ((x - left + 2) // CELL_STEP) * CELL_STEP,
-               top + ((y - top + 2) // CELL_STEP) * CELL_STEP)
-        if key in grid and (key not in entries or time - entries[key][-1] > 380):
-            entries.setdefault(key, []).append(time)
-
-    css = [".rf-return-tile{fill:var(--cs);fill-opacity:.26;stroke:var(--cs);"
-           "stroke-width:1.12px;opacity:0}"]
-    for index, (key, visits) in enumerate(entries.items()):
-        name = f"rf-return-tile-{index}"
-        tile = deepcopy(grid[key])
-        tile.set("class", f"rf-return-tile {name}")
-        tile.set("width", str(CELL_SIZE))
-        tile.set("height", str(CELL_SIZE))
-        tiles.append(tile)
-        marks = {D(0), duration}
-        for time in visits:
-            marks.update(t % duration for t in (time - 45, time + 50, time + 310))
-        frames = {}
-        for time in marks:
-            strength = D(0)
-            for visit in visits:
-                elapsed = (time - visit + duration + 45) % duration
-                if elapsed < 355:
-                    strength = max(strength, min(elapsed / 95, (355 - elapsed) / 260))
-            frames[time] = f"opacity:{strength * D('.56'):.4f}"
-        css.append(render(name, frames, duration))
-        css.append(f".{name}{{animation:{name} {duration}ms ease-in-out infinite}}")
-    return "".join(css)
-
-
-def continuous_restart(root, cells, wall_point, formation, updated, first_cell, arrival, end, impact, duration):
+def continuous_restart(root, wall_point, formation, updated, first_cell, arrival, end, impact, duration):
     effects = root.find(f"{SVG}g[@class='rf-effects']")
     finish = arrival + 220
     x, y = wall_point
@@ -1088,8 +992,7 @@ def continuous_restart(root, cells, wall_point, formation, updated, first_cell, 
         y = 3 * remaining ** 2 * t * 18 + 3 * remaining * t * t * (dy + 15) + t ** 3 * dy
         path[departure + (duration - departure) * fraction] = translate(x, y)
     path[duration] = start
-    css = return_lights(effects, cells, wall_point, path, end, duration)
-    css += render("rf-loop-carrier", path, duration)
+    css = render("rf-loop-carrier", path, duration)
     css += f".rf-loop-carrier{{animation:rf-loop-carrier {duration}ms linear infinite}}"
 
     seam = "opacity:.64;transform:scale(1)"
@@ -1398,14 +1301,14 @@ def add_effects(root, cells, segments, style):
     returns = pulse_returns(beats, len(segments), restore_at)
     css += body_wave(snake, segments, tracks, returns, duration)
     css += opening_accents(
-        root, cells, segments[0], head_track, tail, updated[tracks[-1]], first_cell, arrival, duration
+        root, segments[0], head_track, tail, updated[tracks[-1]], first_cell, arrival, duration
     )
     spawn, handoff = spawn_halo(root, segments[0], head_track, tail, updated[tracks[-1]], clip, first_cell, duration)
     css += spawn
     css += combo_handoff(root, segments[0], head_track, charge, collections, origin, end, restore_at, duration, returns)
     css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration, max(0, len(beats) - 1), front)
     css += continuous_restart(
-        root, cells, (center_x, wall + 5), formation, updated, first_cell, arrival, end, impact, duration
+        root, (center_x, wall + 5), formation, updated, first_cell, arrival, end, impact, duration
     )
     css += tail_spread(snake, segments, tracks, handoff, first_cell, arrival, duration)
     css += head_focus(snake, segments[0], tracks[0], formation[-1][0], first_cell, duration)
