@@ -447,7 +447,7 @@ def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, head
             duration: "opacity:0;transform:scale(2.45)",
         }, duration))
         css.append(f".{echo}{{animation:{echo} {duration}ms linear infinite}}")
-    links, charge = combo_links(pulses, collections, restore_at, duration)
+    links, charge, beats = combo_links(pulses, collections, restore_at, duration)
     css.append(links)
     if collections:
         time, center = min(collections)
@@ -456,7 +456,7 @@ def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, head
         launch = tuple(a + b for a, b in zip(rect_center(head), head_position))
         css.append(pulse_transfer(pulses, "rf-first-transfer", launch, center, start, time, duration, soft=True))
     css.append(collected_glow(pulses, collections, origin, restore_at, duration))
-    return "".join(css), charge, collections
+    return "".join(css), charge, collections, beats
 
 
 def collected_glow(pulses, collections, origin, wave_at, duration):
@@ -519,6 +519,7 @@ def combo_links(pulses, collections, restore_at, duration):
         "stroke-dasharray:1;opacity:0}",
     ]
     ordered = sorted(collections)
+    beats = [ordered[0][0]] if ordered else []
     streak = 0
     power = D(1)
     charge = [(ordered[0][0], power)] if ordered else []
@@ -529,6 +530,7 @@ def combo_links(pulses, collections, restore_at, duration):
             charge.append((after, power))
             continue
         streak += 1
+        beats.append(after)
         power = min(D(5), max(power + D(".78"), D(1 + streak)))
         charge.append((after, power))
         name = f"rf-combo-{len(combos)}"
@@ -560,7 +562,44 @@ def combo_links(pulses, collections, restore_at, duration):
         css.append(pulse_transfer(
             combos, f"{name}-transfer", (x1, y1), (x2, y2), start, after, duration
         ))
-    return "".join(css), charge
+    return "".join(css), charge, beats
+
+
+def body_wave(snake, segments, tracks, beats, duration):
+    if not beats:
+        return ""
+    css = [".rf-body-wave{fill:none;stroke:var(--cs);stroke-width:1.6px;opacity:0;"
+           "transform-box:fill-box;transform-origin:center}"]
+    last = len(segments) - 1
+    step, width = D(62), D(160)
+    for index, (segment, track) in enumerate(zip(segments, tracks)):
+        name = f"rf-body-wave-{index}"
+        outline = deepcopy(segment)
+        outline.set("class", f"rf-body-wave {name}")
+        outline.attrib.pop("opacity", None)
+        snake.append(outline)
+
+        # The tail is the turning point. Merge overlapping waves before rendering
+        # so a new collection cannot switch off a pulse already in flight.
+        visits = {index, 2 * last - index}
+        peaks = sorted({beat + 30 + hop * step for beat in beats for hop in visits})
+        marks = {D(0), duration}
+        for peak in peaks:
+            marks.update((max(D(0), peak - width), peak, min(duration, peak + width)))
+        marks.update((a + b) / 2 for a, b in zip(peaks, peaks[1:]) if b - a < 2 * width)
+        frames = {}
+        for time in sorted(marks):
+            distance_ms = min(abs(time - peak) for peak in peaks)
+            level = max(D(0), 1 - distance_ms / width)
+            if time in (D(0), duration):
+                level = D(0)
+            frames[time] = f"opacity:{level * D('.64'):.3f};scale:{1 + level * D('.18'):.3f}"
+        css.append(render(name, frames, duration))
+        css.append(
+            f".{name}{{animation:{track} {duration}ms linear infinite,"
+            f"{name} {duration}ms ease-in-out infinite}}"
+        )
+    return "".join(css)
 
 
 def first_release(first_cell):
@@ -1178,11 +1217,12 @@ def add_effects(root, cells, segments, style):
     segments[0].set("class", f"{segments[0].get('class')} rf-head")
     css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
     css += respawn_body(snake, formation, duration)
-    pulses, charge, collections = contribution_pulses(
+    pulses, charge, collections, beats = contribution_pulses(
         root, cells, frames, restore_starts, timeline, gaps[-1], segments[0], head_track,
         first_cell, end, origin, restore_at, wave_time, duration
     )
     css += pulses
+    css += body_wave(snake, segments, tracks, beats, duration)
     css += opening_accents(
         root, cells, segments[0], head_track, tail, updated[tracks[-1]], first_cell, arrival, duration
     )
