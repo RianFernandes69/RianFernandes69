@@ -13,11 +13,11 @@ KEYFRAMES = re.compile(r"@keyframes ([a-z][a-z0-9]*)\{((?:[^{}]+\{[^{}]+\})+)\}"
 FRAME = re.compile(r"([\d.,%]+)\{([^{}]+)\}")
 POSITION = re.compile(r"transform:translate\((-?[\d.]+)px,(-?[\d.]+)px\)")
 DURATION = re.compile(r"(\.([cus])\{[^{}]*?animation:[^{}]*?)(\d+)ms")
-# Arc-length offsets keep the light attached through slow pickups and bends.
+# Overlapping strokes taper from the tail to the faint tip of the wake.
 TRAIL = (
-    (5, ".59", ".93"), (10, ".49", ".87"), (15, ".39", ".79"),
-    (20, ".29", ".70"), (24, ".21", ".60"), (28, ".14", ".50"),
-    (31, ".08", ".39"), (34, ".035", ".28"),
+    (34, "2", ".05"), (30, "3", ".07"), (26, "4", ".10"),
+    (22, "5", ".13"), (18, "6", ".16"), (14, "7", ".20"),
+    (10, "8", ".24"), (6, "9", ".28"),
 )
 PIXELS_PER_MS = D(".16")
 BURST_DELAY = 90
@@ -390,15 +390,34 @@ def clipped_group(root, cells, segments):
     return group, snake
 
 
-def taper(rect, factor):
-    for axis, size in (("x", "width"), ("y", "height")):
-        length = D(rect.get(size))
-        resized = length * factor
-        rect.set(axis, str(D(rect.get(axis)) + (length - resized) / 2))
-        rect.set(size, str(resized))
-    for radius in ("rx", "ry"):
-        if rect.get(radius):
-            rect.set(radius, str(D(rect.get(radius)) * factor))
+def continuous_trail(snake, route, timeline, tail_gap, impact, burst, duration):
+    """Slide a single tapered dash along the same measured polyline as the tail."""
+    layer = ET.Element(SVG + "g", {"class": "rf-wake"})
+    snake.insert(0, layer)
+    curve = "M" + " L".join(f"{x:.5f},{y:.5f}" for _, (x, y) in route)
+    length = route[-1][0]
+    # A gap longer than the entire curve prevents a second dash at the seam.
+    for span, width, opacity in TRAIL:
+        ET.SubElement(layer, SVG + "path", {
+            "d": curve, "stroke-width": width, "opacity": opacity,
+            "stroke-dasharray": f"{span} {length + 64:.5f}",
+            "stroke-dashoffset": str(span),
+        })
+
+    offsets = {time: f"stroke-dashoffset:{-max(D(0), advance - tail_gap):.5f}"
+               for time, advance in timeline}
+    offsets[impact] += ";animation-timing-function:steps(1,end)"
+    offsets[duration] = offsets[D(0)]
+    css = render("rf-wake-motion", offsets, duration)
+    css += render("rf-wake-fade", {
+        D(0): "opacity:0", D(100): "opacity:0", D(390): "opacity:1",
+        impact - 70: "opacity:1", burst + 115: "opacity:0", duration: "opacity:0",
+    }, duration)
+    return css + (
+        f".rf-wake{{animation:rf-wake-fade {duration}ms ease-in-out infinite}}"
+        ".rf-wake path{fill:none;stroke:var(--cs);stroke-linecap:round;stroke-linejoin:round;"
+        f"animation:rf-wake-motion {duration}ms linear infinite,rf-trail-feed {duration}ms linear infinite}}"
+    )
 
 
 def reentry_clip(clip, tracks, frames, segments, close_at, impact, reset, duration):
@@ -432,8 +451,8 @@ def collision_effect(root, x, top, impact, burst, duration):
     css = render("rf-impact", {
         D(0): "opacity:0;transform:scale(.65)",
         impact: "opacity:0;transform:scale(.65)",
-        impact + 48: "opacity:.34;transform:scale(1)",
-        burst + 100: "opacity:0;transform:scale(1.7)",
+        impact + 34: "opacity:.34;transform:scale(1)",
+        burst + 48: "opacity:0;transform:scale(1.7)",
         duration: "opacity:0;transform:scale(1.7)",
     }, duration)
     css += (
@@ -444,7 +463,7 @@ def collision_effect(root, x, top, impact, burst, duration):
     ET.SubElement(root, SVG + "circle", {
         "class": "rf-impact rf-ripple", "cx": str(x), "cy": str(top), "r": "8",
     })
-    css += ".rf-ripple{stroke-width:.8px;stroke-opacity:.64;animation-delay:55ms}"
+    css += ".rf-ripple{stroke-width:.8px;stroke-opacity:.64;animation-delay:38ms}"
     wall = ET.SubElement(root, SVG + "g", {"class": "rf-wall-flash", "aria-hidden": "true"})
     for offset, width in ((D(0), "2.3"), (D(2), ".8")):
         ET.SubElement(wall, SVG + "line", {
@@ -944,7 +963,7 @@ def completion_flash(root, origin, radius, end, restore_at, wave_time, duration,
     css = []
     strength = D(combo_count) / (combo_count + 6)
     intensity = D(".62") + D(".38") * strength
-    for index, delay in enumerate((0, 58)):
+    for index, delay in enumerate((0, 42)):
         peak = intensity if index == 0 else intensity * D(".54")
         name = f"rf-final-ring-{index}"
         start = restore_at + delay
@@ -1270,7 +1289,7 @@ def add_effects(root, cells, segments, style):
     rounded_path = round_corners({end: position(frames[tracks[0]], end), **path})
     burst = impact + BURST_DELAY
     restore_at = end + 90
-    wave_time = max(D(MIN_WAVE_TIME), burst - restore_at + 180)
+    wave_time = max(D(MIN_WAVE_TIME), (burst - restore_at + 180) * D(".80"))
     reset = restore_at + wave_time + RESTORE
     duration = reset + REAPPEAR
     head_at_end = tuple(a + b for a, b in zip(rect_center(segments[0]), coords(position(frames[tracks[0]], end))))
@@ -1315,33 +1334,7 @@ def add_effects(root, cells, segments, style):
 
     tail = segments[-1]
     css += trail_feed(first_cell, arrival, duration)
-    for index, (offset, opacity, factor) in enumerate(TRAIL):
-        delay = offset * 8
-        name = f"rf-trail-{index}"
-        envelope = f"rf-echo-{index}"
-        echo = deepcopy(tail)
-        echo.set("class", name)
-        taper(echo, D(factor))
-        wrapper = ET.Element(SVG + "g", {"class": envelope})
-        wrapper.append(echo)
-        snake.insert(0, wrapper)
-        gap = gaps[-1] + offset
-        trace = follow_route(route, timeline, gap, echo, impact, reset, duration)
-        css += render(name, trace, duration)
-        stroke = D(".82") - D(".09") * index
-        css += (
-            f".{name}{{fill:var(--cs);opacity:{opacity};stroke:var(--cs);stroke-width:{stroke}px;"
-            f"animation:{name} {duration}ms linear infinite,rf-trail-feed {duration}ms linear infinite}}"
-        )
-        css += render(envelope, {
-            D(0): "opacity:0",
-            D(delay): "opacity:0;animation-timing-function:ease-out",
-            D(delay + 130): "opacity:1",
-            impact - index * 22: "opacity:1;animation-timing-function:ease-in-out",
-            burst + 145 - index * 9: "opacity:0",
-            duration: "opacity:0",
-        }, duration)
-        css += f".{envelope}{{animation:{envelope} {duration}ms linear infinite}}"
+    css += continuous_trail(snake, route, timeline, gaps[-1], impact, burst, duration)
 
     css += render("rf-fade", {
         D(0): "opacity:.26;animation-timing-function:ease-in-out",
