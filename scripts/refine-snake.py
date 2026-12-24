@@ -121,7 +121,7 @@ def slow_collection(frames, head, first, last, original):
     if span <= 0:
         return frames, last, original
     ramp = min(D(220), span / 3)
-    stretch = D(".62")
+    stretch = D(".54")
     added = stretch * (span - ramp)
     track = frames[head]
     for time in (first, first + ramp / 2, first + ramp, last - ramp, last - ramp / 2, last):
