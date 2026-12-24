@@ -175,6 +175,65 @@ def inside_calendar(track, clip, end):
     return dict(sorted(limited.items()))
 
 
+def trace_pickups(track, cells, frames, clip, head, end, size):
+    """Keep pickup times fixed and route around the last occupied squares."""
+    center = rect_center(head)
+    targets = {}
+    for cell in cells:
+        names = cell.get("class").split()
+        if len(names) > 1:
+            eaten = next(t for t, v in frames[names[1]].items() if v == "fill:var(--ce)")
+            targets[eaten] = tuple(a - b for a, b in zip(contribution_center(cell), center))
+    times = sorted(targets)
+    if len(times) < 2:
+        return track
+    width, height = (D(clip.get(k)) for k in ("width", "height"))
+    result = {t: v for t, v in track.items() if t < times[0] or t > end}
+    result[times[0]] = translate(*targets[times[0]])
+    history = (targets[times[0]],)
+    remaining = set(targets.values())
+    step = CELL_STEP
+    for start, finish in zip(times, times[1:]):
+        goal = targets[finish]
+        remaining.discard(history[-1])
+        # Search short grid paths, preferring the original route and gentle turns.
+        paths = {history: (0, ())}
+        best = None
+        minimum = int(sum(map(abs, (a-b for a,b in zip(history[-1], goal)))) // step)
+        for count in range(1, minimum + 5):
+            candidates = {}
+            for body, (cost, path) in paths.items():
+                x, y = body[-1]
+                for point in ((x+step,y),(x-step,y),(x,y+step),(x,y-step)):
+                    a, b = point
+                    if not (0 <= a < width and 0 <= b < height) or point in body:
+                        continue
+                    if point in remaining and point != goal:
+                        continue
+                    if abs(a-goal[0])+abs(b-goal[1]) > (minimum+4-count)*step:
+                        continue
+                    turn = len(body)>1 and a != body[-2][0] and b != body[-2][1]
+                    score = cost + 1 + .35 * turn
+                    route = path + (point,)
+                    if point == goal:
+                        if best is None or score < best[0]:
+                            best = score, route
+                        continue
+                    key = (*body, point)[-size:]
+                    if key not in candidates or score < candidates[key][0]:
+                        candidates[key] = score, route
+            if best or not candidates:
+                break
+            paths = candidates
+        if not best:
+            return track
+        route = best[1]
+        history = (history + route)[-size:]
+        for index, point in enumerate(route, 1):
+            result[start + (finish-start)*index/len(route)] = translate(*point)
+    return dict(sorted(result.items()))
+
+
 def return_path(head_frames, head, clip, end):
     x, y = coords(position(head_frames, end))
     left, top = (D(clip.get(axis)) for axis in ("x", "y"))
@@ -1201,6 +1260,7 @@ def add_effects(root, cells, segments, style):
     _, snake = clipped_group(root, cells, segments)
     clip = root.find(f"{SVG}defs/{SVG}clipPath/{SVG}rect")
     frames[tracks[0]] = inside_calendar(frames[tracks[0]], clip, end)
+    frames[tracks[0]] = trace_pickups(frames[tracks[0]], cells, frames, clip, segments[0], end, len(segments))
     path, impact, center_x, wall = return_path(frames[tracks[0]], segments[0], clip, end)
     rounded_path = round_corners({end: position(frames[tracks[0]], end), **path})
     burst = impact + BURST_DELAY
