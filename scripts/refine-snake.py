@@ -14,8 +14,6 @@ FRAME = re.compile(r"([\d.,%]+)\{([^{}]+)\}")
 POSITION = re.compile(r"transform:translate\((-?[\d.]+)px,(-?[\d.]+)px\)")
 DURATION = re.compile(r"(\.([cus])\{[^{}]*?animation:[^{}]*?)(\d+)ms")
 TRAIL = ((48, ".30", ".82"), (96, ".19", ".66"), (144, ".11", ".49"), (192, ".05", ".33"))
-PAUSE = 45
-CENTER_HOLD = 64
 PIXELS_PER_MS = D(".16")
 BURST_DELAY = 90
 BURST_LENGTH = 270
@@ -246,20 +244,16 @@ def return_path(head_frames, head, clip, end):
     center = center_x - head_x - half_width
     middle = middle_y - head_y - half_height
     wall = top - head_y
-    time = end + PAUSE
-    path = {time: translate(x, y)}
-    for next_x, next_y in ((x, middle), (center, middle)):
-        time += (abs(next_x - x) + abs(next_y - y)) / PIXELS_PER_MS
-        path[time] = translate(next_x, next_y)
-        x, y = next_x, next_y
-
-    time += CENTER_HOLD
-    path[time] = translate(center, middle)
-    approach = abs(middle - wall) / PIXELS_PER_MS + 110
-    for elapsed, distance in ((D(".60"), D(".78")), (D(".86"), D(".96"))):
-        path[time + approach * elapsed] = translate(center, middle + (wall - middle) * distance)
-    time += approach
-    path[time] = translate(center, wall)
+    # Round both bends while keeping the original budget for the return.
+    time = end + (abs(middle-y) + abs(center-x) + abs(wall-middle)) / PIXELS_PER_MS + 219
+    path = {}
+    for step in range(1, 97):
+        t = D(step) / 96
+        u = 1 - t
+        # Horizontal tangents through the middle, vertical at the wall.
+        px = x + (center - x) * t * t * (3 - 2 * t)
+        py = u**3 * y + 3*u*t*middle + t**3 * wall
+        path[end + (time - end) * t] = translate(px, py)
     return path, time, center_x, top
 
 
@@ -357,6 +351,12 @@ def follow_route(route, timeline, distance, rect, impact, reset, duration):
 def restore(frames, end, restore_at, restore_end, duration, initial):
     result = {time: value for time, value in frames.items() if time <= end}
     final = frames[max(result)]
+    if final == "fill:var(--ce)":
+        # Fade only the collected square, once, under the passing body.
+        pickup = min(t for t, value in result.items() if value == final)
+        result = {t: v for t, v in result.items() if t < pickup - 95}
+        result[max(D(0), pickup - 95)] = initial + ";animation-timing-function:ease-in-out"
+        result[pickup] = final
     result[D(0)] = initial
     result[end] = final
     result[restore_at] = final + ";animation-timing-function:ease-in-out"
@@ -503,7 +503,7 @@ def restore_sequence(cells, origin, radius, restore_at, wave_time):
     return starts, front
 
 
-def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, head, head_track,
+def contribution_pulses(root, cells, frames, restore_starts, head, head_track,
                         first_cell, end, origin, restore_at, wave_time, duration):
     pulses = ET.Element(SVG + "g", {"class": "rf-pulses", "aria-hidden": "true"})
     snake_layer = root.find(f"{SVG}g[@clip-path]")
@@ -511,7 +511,7 @@ def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, head
     css = [
         ".rf-pulse{opacity:0;fill:none;stroke:var(--cs);stroke-width:1.1px;"
         "transform-box:fill-box;transform-origin:center}",
-        ".rf-tail-pulse{stroke-width:.85px}",
+
     ]
     collections = []
     for cell in cells:
@@ -537,9 +537,6 @@ def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, head
         light = D(".12") + D(".49") * wave_light((restored - restore_at) / wave_time)
         css.append(render(name, {
             D(0): hidden_start,
-            eaten: hidden_start,
-            eaten + 45: "opacity:.65;transform:scale(1.1);animation-timing-function:ease-out",
-            min(eaten + PULSE_LENGTH, restored): hidden_end,
             restored: hidden_start,
             restored + 65: f"opacity:{light:.3f};transform:scale(1.20);animation-timing-function:ease-out",
             restored + 195: f"opacity:{light * D('.43'):.3f};transform:scale(1.55);animation-timing-function:ease-out",
@@ -547,22 +544,6 @@ def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, head
             duration: hidden_end,
         }, duration))
         css.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
-        if eaten <= first_cell:
-            continue
-        arrival = tail_arrival(timeline, eaten, gap)
-        approach = max(eaten + 70, arrival - 95)
-        echo = f"{name}-tail"
-        ET.SubElement(pulses, SVG + "circle", {
-            "class": f"rf-pulse rf-tail-pulse {echo}", **geometry,
-        })
-        css.append(render(echo, {
-            D(0): "opacity:0;transform:scale(.9)",
-            approach: "opacity:0;transform:scale(.9);animation-timing-function:ease-out",
-            approach + 95: "opacity:.49;transform:scale(1.75);animation-timing-function:ease-out",
-            approach + 305: "opacity:0;transform:scale(2.45)",
-            duration: "opacity:0;transform:scale(2.45)",
-        }, duration))
-        css.append(f".{echo}{{animation:{echo} {duration}ms linear infinite}}")
     links, charge, beats = combo_links(pulses, collections, restore_at, duration)
     css.append(links)
     if collections:
@@ -1010,6 +991,7 @@ def continuous_restart(root, wall_point, formation, updated, first_cell, arrival
     effects = root.find(f"{SVG}g[@class='rf-effects']")
     finish = arrival + 220
     x, y = wall_point
+    ribbon = ET.SubElement(effects, SVG + "g", {"class": "rf-ribbon", "fill": "var(--cs)"})
     carrier = ET.SubElement(effects, SVG + "g", {"class": "rf-loop-carrier"})
     light = ET.SubElement(carrier, SVG + "g", {"class": "rf-loop-light"})
     ET.SubElement(light, SVG + "circle", {
@@ -1033,26 +1015,44 @@ def continuous_restart(root, wall_point, formation, updated, first_cell, arrival
         for time, value in updated[head_track].items() if head_time < time < finish
     })
     at_finish = translate(*local(head, position(updated[head_track], finish)))
+    path[finish] = at_finish + ";animation-timing-function:steps(1,end)"
+    # Pin the halo to the actual tail, then pass it along the body to the wall.
+    _, tail, tail_track = formation[0]
+    path[end] = translate(*local(tail, position(updated[tail_track], end)))
     path.update({
-        finish: at_finish + ";animation-timing-function:steps(1,end)",
-        impact + 42: translate(0, 0),
+        time: translate(*local(tail, value.split(";", 1)[0]))
+        for time, value in updated[tail_track].items() if end < time <= impact
     })
-    path.update({
-        time: translate(*local(head, value.split(";", 1)[0]))
-        for time, value in updated[head_track].items() if end <= time <= impact
-    })
-    # A single halo peels away from the wall and reaches the tail at the seam.
-    departure = impact + 42
-    for step in range(1, 13):
-        fraction = D(step) / 12
+    departure = impact + 210
+    for offset, segment, track in formation[1:]:
+        point = local(segment, updated[track][impact].split(";", 1)[0])
+        path[impact + 210 * offset / head_time] = translate(*point)
+
+    # Match the upward arrival, then ease horizontally into the opening pose.
+    for step in range(1, 61):
+        fraction = D(step) / 60
         t = fraction * fraction * (3 - 2 * fraction)
-        remaining = 1 - t
-        x = 3 * remaining * t * t * dx + t ** 3 * dx
-        y = 3 * remaining ** 2 * t * 18 + 3 * remaining * t * t * (dy + 15) + t ** 3 * dy
+        u = 1 - t
+        x = dx * t * t * (3 - 2 * t)
+        y = -3 * u**2 * t * 5 + t*t * (3 - 2*t) * dy
         path[departure + (duration - departure) * fraction] = translate(x, y)
     path[duration] = start
     css = render("rf-loop-carrier", path, duration)
     css += f".rf-loop-carrier{{animation:rf-loop-carrier {duration}ms linear infinite}}"
+
+    # Offset copies of the same curve taper into the tail across the loop seam.
+    css += render("rf-ribbon-fade", {
+        D(0): "opacity:1", D(340): "opacity:0", end: "opacity:0",
+        end + 240: "opacity:1", duration: "opacity:1",
+    }, duration)
+    css += f".rf-ribbon{{animation:rf-ribbon-fade {duration}ms ease-in-out infinite}}"
+    for index in range(1, 49):
+        strength = 1 - D(index) / 50
+        ET.SubElement(ribbon, SVG + "circle", {
+            "cx": str(wall_point[0]), "cy": str(wall_point[1]),
+            "r": str(1 + 3 * strength), "opacity": f"{strength * D('.16'):.3f}",
+            "style": f"animation:rf-loop-carrier {duration}ms linear {index * 5 - duration}ms infinite",
+        })
 
     seam = "opacity:.64;transform:scale(1)"
     css += render("rf-loop-light", {
@@ -1354,7 +1354,7 @@ def add_effects(root, cells, segments, style):
     css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
     css += respawn_body(snake, formation, duration)
     pulses, charge, collections, beats = contribution_pulses(
-        root, cells, frames, restore_starts, timeline, gaps[-1], segments[0], head_track,
+        root, cells, frames, restore_starts, segments[0], head_track,
         first_cell, end, origin, restore_at, wave_time, duration
     )
     css += pulses
