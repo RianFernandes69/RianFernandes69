@@ -387,14 +387,18 @@ def wave_light(progress):
     return D(".18") + D(".82") * remaining * remaining
 
 
+def contribution_center(cell):
+    # Platane assigns the dimensions of contribution squares via CSS.
+    return tuple(D(cell.get(axis)) + D(CELL_SIZE) / 2 for axis in ("x", "y"))
+
+
 def restore_sequence(cells, origin, radius, restore_at, wave_time):
     """Restore neighboring distances in a stable order, even on the same radius."""
     distances = {}
     for cell in cells:
         classes = cell.get("class").split()
         if len(classes) > 1:
-            center = tuple(D(cell.get(axis)) + D(CELL_SIZE) / 2 for axis in ("x", "y"))
-            distances.setdefault(classes[1], distance(origin, center))
+            distances.setdefault(classes[1], distance(origin, contribution_center(cell)))
     ordered = sorted(distances, key=lambda name: (distances[name], name))
     starts = {}
     front = {D(0): D(0), D(1): radius}
@@ -1213,7 +1217,7 @@ def add_effects(root, cells, segments, style):
     origin = min(last_cells, key=lambda point: distance(head_at_end, point), default=head_at_end)
     # A sparse calendar can have months of empty cells before the first blue one.
     # Stop the wave just past the farthest colored cell, instead of the viewport edge.
-    radius = max(distance(origin, rect_center(cell)) for cell in cells
+    radius = max(distance(origin, contribution_center(cell)) for cell in cells
                  if len(cell.get("class").split()) > 1) + CELL_SIZE
     head_track = movement(round_corners(frames[tracks[0]]), rounded_path, end, impact, reset, duration)
     route, timeline, gaps = shared_route(head_track, frames, tracks, segments, impact)
