@@ -48,6 +48,14 @@ jobs:
           path: dist/snake-*.svg
           if-no-files-found: error
 
+      - name: Keep cached profile links working
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          for theme in light dark; do
+            cp "dist/snake-coleta-leve-$theme.svg" "dist/snake-rastro-gradual-$theme.svg"
+            cp "dist/snake-coleta-leve-$theme.svg" "dist/snake-luz-cauda-$theme.svg"
+          done
+
       - name: Publish snake animation
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: crazy-max/ghaction-github-pages@v3.1.0
