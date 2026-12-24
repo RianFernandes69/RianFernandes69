@@ -13,7 +13,12 @@ KEYFRAMES = re.compile(r"@keyframes ([a-z][a-z0-9]*)\{((?:[^{}]+\{[^{}]+\})+)\}"
 FRAME = re.compile(r"([\d.,%]+)\{([^{}]+)\}")
 POSITION = re.compile(r"transform:translate\((-?[\d.]+)px,(-?[\d.]+)px\)")
 DURATION = re.compile(r"(\.([cus])\{[^{}]*?animation:[^{}]*?)(\d+)ms")
-TRAIL = ((48, ".30", ".82"), (96, ".19", ".66"), (144, ".11", ".49"), (192, ".05", ".33"))
+# Arc-length offsets keep the light attached through slow pickups and bends.
+TRAIL = (
+    (5, ".59", ".93"), (10, ".49", ".87"), (15, ".39", ".79"),
+    (20, ".29", ".70"), (24, ".21", ".60"), (28, ".14", ".50"),
+    (31, ".08", ".39"), (34, ".035", ".28"),
+)
 PIXELS_PER_MS = D(".16")
 BURST_DELAY = 90
 BURST_LENGTH = 270
@@ -1310,7 +1315,8 @@ def add_effects(root, cells, segments, style):
 
     tail = segments[-1]
     css += trail_feed(first_cell, arrival, duration)
-    for index, (delay, opacity, factor) in enumerate(TRAIL):
+    for index, (offset, opacity, factor) in enumerate(TRAIL):
+        delay = offset * 8
         name = f"rf-trail-{index}"
         envelope = f"rf-echo-{index}"
         echo = deepcopy(tail)
@@ -1319,20 +1325,20 @@ def add_effects(root, cells, segments, style):
         wrapper = ET.Element(SVG + "g", {"class": envelope})
         wrapper.append(echo)
         snake.insert(0, wrapper)
-        gap = gaps[-1] + D(delay) / 8
+        gap = gaps[-1] + offset
         trace = follow_route(route, timeline, gap, echo, impact, reset, duration)
         css += render(name, trace, duration)
-        stroke = D(".78") - D(".14") * index
+        stroke = D(".82") - D(".09") * index
         css += (
-            f".{name}{{fill:var(--cs);opacity:{opacity};stroke:#fff;stroke-width:{stroke}px;"
+            f".{name}{{fill:var(--cs);opacity:{opacity};stroke:var(--cs);stroke-width:{stroke}px;"
             f"animation:{name} {duration}ms linear infinite,rf-trail-feed {duration}ms linear infinite}}"
         )
         css += render(envelope, {
             D(0): "opacity:0",
             D(delay): "opacity:0;animation-timing-function:ease-out",
             D(delay + 130): "opacity:1",
-            impact - index * 45: "opacity:1;animation-timing-function:ease-in-out",
-            burst + 145 - index * 18: "opacity:0",
+            impact - index * 22: "opacity:1;animation-timing-function:ease-in-out",
+            burst + 145 - index * 9: "opacity:0",
             duration: "opacity:0",
         }, duration)
         css += f".{envelope}{{animation:{envelope} {duration}ms linear infinite}}"
