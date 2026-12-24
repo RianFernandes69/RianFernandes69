@@ -565,13 +565,20 @@ def combo_links(pulses, collections, restore_at, duration):
     return "".join(css), charge, beats
 
 
-def body_wave(snake, segments, tracks, beats, duration):
-    if not beats:
+def pulse_returns(beats, count, restore_at):
+    # Finish the last return with the last collected light, before the wave expands.
+    travel = D(62 * 2 * (count - 1))
+    return [(beat + 30, min(beat + 30 + travel, restore_at - 8), D(index) / len(beats))
+            for index, beat in enumerate(beats, 1)]
+
+
+def body_wave(snake, segments, tracks, returns, duration):
+    if not returns:
         return ""
     css = [".rf-body-wave{fill:none;stroke:var(--cs);stroke-width:1.6px;opacity:0;"
            "transform-box:fill-box;transform-origin:center}"]
     last = len(segments) - 1
-    step, width = D(62), D(160)
+    width = D(160)
     for index, (segment, track) in enumerate(zip(segments, tracks)):
         name = f"rf-body-wave-{index}"
         outline = deepcopy(segment)
@@ -581,19 +588,24 @@ def body_wave(snake, segments, tracks, beats, duration):
 
         # The tail is the turning point. Merge overlapping waves before rendering
         # so a new collection cannot switch off a pulse already in flight.
-        visits = {index, 2 * last - index}
-        peaks = sorted({beat + 30 + hop * step for beat in beats for hop in visits})
+        peaks = {}
+        for start, finish, progress in returns:
+            step = (finish - start) / max(1, 2 * last)
+            outgoing = start + index * step
+            returning = finish - index * step
+            peaks[outgoing] = max(peaks.get(outgoing, D(0)), D(".64"))
+            peaks[returning] = max(peaks.get(returning, D(0)), D(".64") + D(".32") * progress)
+        ordered = sorted(peaks)
         marks = {D(0), duration}
         for peak in peaks:
             marks.update((max(D(0), peak - width), peak, min(duration, peak + width)))
-        marks.update((a + b) / 2 for a, b in zip(peaks, peaks[1:]) if b - a < 2 * width)
+        marks.update((a + b) / 2 for a, b in zip(ordered, ordered[1:]) if b - a < 2 * width)
         frames = {}
         for time in sorted(marks):
-            distance_ms = min(abs(time - peak) for peak in peaks)
-            level = max(D(0), 1 - distance_ms / width)
+            light = max(D(0), max(power * (1 - abs(time - peak) / width) for peak, power in peaks.items()))
             if time in (D(0), duration):
-                level = D(0)
-            frames[time] = f"opacity:{level * D('.64'):.3f};scale:{1 + level * D('.18'):.3f}"
+                light = D(0)
+            frames[time] = f"opacity:{light:.3f};scale:{1 + light * D('.28'):.3f}"
         css.append(render(name, frames, duration))
         css.append(
             f".{name}{{animation:{track} {duration}ms linear infinite,"
@@ -791,7 +803,7 @@ def pulse_route(head, head_track, collections, origin, end, duration):
     return path
 
 
-def combo_handoff(root, head, head_track, charge, collections, origin, end, restore_at, duration):
+def combo_handoff(root, head, head_track, charge, collections, origin, end, restore_at, duration, returns):
     if not charge:
         return ""
     effects = root.find(f"{SVG}g[@class='rf-effects']")
@@ -825,11 +837,33 @@ def combo_handoff(root, head, head_track, charge, collections, origin, end, rest
             charge_frames[peak + 135] = f"opacity:{low:.3f};transform:scale(1)"
         previous = low
     css += render("rf-combo-charge", charge_frames, duration)
-    return css + (
+    css += (
         ".rf-combo-charge{fill:none;stroke:var(--cs);stroke-width:2.5px;"
         "transform-box:fill-box;transform-origin:center;"
         f"animation:rf-combo-charge {duration}ms linear infinite}}"
     )
+    if returns:
+        ET.SubElement(carrier, SVG + "circle", {
+            "class": "rf-return-energy", "cx": str(x), "cy": str(y), "r": "9.3",
+        })
+        energy = {D(0): "opacity:0;transform:scale(.8)"}
+        energy[returns[0][0]] = "opacity:0;transform:scale(.8)"
+        for index, (_, finish, progress) in enumerate(returns):
+            next_beat = returns[index + 1][1] if index + 1 < len(returns) else restore_at
+            peak = D(".24") + D(".60") * progress
+            energy[finish] = f"opacity:{peak:.3f};transform:scale(1.1)"
+            if finish + 145 < next_beat:
+                energy[finish + 145] = f"opacity:{peak * D('.52'):.3f};transform:scale(.92)"
+        energy[restore_at] = "opacity:.94;transform:scale(.74);animation-timing-function:ease-out"
+        energy[restore_at + 155] = "opacity:0;transform:scale(2.15)"
+        energy[duration] = "opacity:0;transform:scale(2.15)"
+        css += render("rf-return-energy", energy, duration)
+        css += (
+            ".rf-return-energy{fill:none;stroke:var(--cs);stroke-width:1.5px;"
+            "transform-box:fill-box;transform-origin:center;"
+            f"animation:rf-return-energy {duration}ms ease-in-out infinite}}"
+        )
+    return css
 
 
 def completion_flash(root, origin, radius, end, restore_at, wave_time, duration, charge):
@@ -1222,13 +1256,14 @@ def add_effects(root, cells, segments, style):
         first_cell, end, origin, restore_at, wave_time, duration
     )
     css += pulses
-    css += body_wave(snake, segments, tracks, beats, duration)
+    returns = pulse_returns(beats, len(segments), restore_at)
+    css += body_wave(snake, segments, tracks, returns, duration)
     css += opening_accents(
         root, cells, segments[0], head_track, tail, updated[tracks[-1]], first_cell, arrival, duration
     )
     spawn, handoff = spawn_halo(root, segments[0], head_track, tail, updated[tracks[-1]], clip, first_cell, duration)
     css += spawn
-    css += combo_handoff(root, segments[0], head_track, charge, collections, origin, end, restore_at, duration)
+    css += combo_handoff(root, segments[0], head_track, charge, collections, origin, end, restore_at, duration, returns)
     css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration, charge)
     css += continuous_restart(
         root, (center_x, wall + 5), formation, updated, first_cell, arrival, impact, duration
