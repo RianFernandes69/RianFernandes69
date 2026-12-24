@@ -15,9 +15,10 @@ POSITION = re.compile(r"transform:translate\((-?[\d.]+)px,(-?[\d.]+)px\)")
 DURATION = re.compile(r"(\.([cus])\{[^{}]*?animation:[^{}]*?)(\d+)ms")
 # Overlapping strokes taper from the tail to the faint tip of the wake.
 TRAIL = (
-    (34, "2", ".05"), (30, "3", ".07"), (26, "4", ".10"),
-    (22, "5", ".13"), (18, "6", ".16"), (14, "7", ".20"),
-    (10, "8", ".24"), (6, "9", ".28"),
+    (42, "1", ".018"), (39, "1.6", ".036"), (36, "2.3", ".055"),
+    (33, "3", ".08"), (30, "3.7", ".10"), (27, "4.4", ".12"),
+    (24, "5", ".14"), (20, "5.8", ".17"), (16, "6.6", ".20"),
+    (12, "7.4", ".23"), (8, "8.2", ".26"), (4, "9", ".29"),
 )
 PIXELS_PER_MS = D(".16")
 BURST_DELAY = 90
@@ -390,7 +391,7 @@ def clipped_group(root, cells, segments):
     return group, snake
 
 
-def continuous_trail(layer, route, timeline, gap, wall_point, path, impact, duration):
+def continuous_trail(layer, route, timeline, gap, wall_point, path, first_cell, end, impact, duration):
     """One closed stroke follows the tail, the wall pulse and the return to spawn."""
     points = [point for _, point in route]
     lengths = [length for length, _ in route]
@@ -399,13 +400,15 @@ def continuous_trail(layer, route, timeline, gap, wall_point, path, impact, dura
     # through the body, without tracing the last few cells twice.
     stop = bisect_left(lengths, advances[impact])
     points = points[:stop]
-    length = lengths[stop - 1]
+    lengths = lengths[:stop]
+    length = lengths[-1]
     for time, value in sorted(path.items()):
         if time < impact:
             continue
         point = tuple(base + offset for base, offset in zip(wall_point, coords(value.split(";", 1)[0])))
         length += distance(points[-1], point)
         points.append(point)
+        lengths.append(length)
         advances[time] = length
 
     # Reverse the closed curve so each dash extends behind its animated tip.
@@ -417,7 +420,8 @@ def continuous_trail(layer, route, timeline, gap, wall_point, path, impact, dura
             "opacity": opacity, "stroke-dasharray": f"{span} {length - span:.5f}",
         })
     offsets = {time: f"stroke-dashoffset:{advance:.5f}px" for time, advance in advances.items()}
-    return render("rf-wake-motion", offsets, duration) + (
+    css = trail_feed(first_cell, end, impact, duration, points, lengths, advances)
+    return css + render("rf-wake-motion", offsets, duration) + (
         ".rf-wake path{fill:none;stroke:var(--cs);stroke-linecap:round;stroke-linejoin:round;"
         f"animation:rf-wake-motion {duration}ms linear infinite,rf-trail-feed {duration}ms linear infinite}}"
     )
@@ -1071,7 +1075,7 @@ def continuous_restart(root, route, timeline, gap, wall_point, formation, update
     css = render("rf-loop-carrier", path, duration)
     css += f".rf-loop-carrier{{animation:rf-loop-carrier {duration}ms linear infinite}}"
 
-    css += continuous_trail(wake, route, timeline, gap, wall_point, path, impact, duration)
+    css += continuous_trail(wake, route, timeline, gap, wall_point, path, first_cell, end, impact, duration)
 
     seam = "opacity:.64;transform:scale(1)"
     css += render("rf-loop-light", {
@@ -1149,20 +1153,31 @@ def head_focus(snake, head, track, formed_at, first_cell, duration):
     )
 
 
-def trail_feed(first_cell, arrival, end, impact, duration):
+def trail_feed(first_cell, end, impact, duration, points, lengths, advances):
+    # A bend shortens the chord across the last 24 px of the wake.
+    # Sample by arc length so collecting slowly never dims a corner.
+    def point_at(target):
+        index = bisect_right(lengths, target) - 1
+        if index == len(points) - 1:
+            return points[index]
+        fraction = (target - lengths[index]) / (lengths[index + 1] - lengths[index])
+        return tuple(a + (b - a) * fraction for a, b in zip(points[index], points[index + 1]))
+
     seam = "stroke-opacity:.85"
-    return render("rf-trail-feed", {
-        D(0): seam,
-        D(420): "stroke-opacity:.91",
-        first_cell: "stroke-opacity:.87",
-        min(end, arrival + 160): "stroke-opacity:.98",
-        end: "stroke-opacity:.88",
-        end + 90: "stroke-opacity:1",
-        impact: "stroke-opacity:.91",
-        impact + 90: "stroke-opacity:1",
-        duration - 175: seam,
-        duration: seam,
-    }, duration)
+    frames = {
+        D(0): seam, D(420): "stroke-opacity:.91",
+        first_cell: "stroke-opacity:.97", end: "stroke-opacity:.97",
+        end + 90: "stroke-opacity:1", impact: "stroke-opacity:.91",
+        impact + 90: "stroke-opacity:1", duration - 175: seam, duration: seam,
+    }
+    for time, advance in advances.items():
+        if not 420 < time < end or advance < 24:
+            continue
+        chord = distance(point_at(advance - 24), point_at(advance))
+        bend = min(D(1), max(D(0), (24 - chord) / 6))
+        base = D(".97") if time >= first_cell else D(".91")
+        frames[time] = f"stroke-opacity:{base + (1 - base) * bend:.4f}"
+    return render("rf-trail-feed", frames, duration)
 
 
 def spawn_halo(root, head, head_track, tail, tail_track, clip, first_cell, duration):
@@ -1332,7 +1347,6 @@ def add_effects(root, cells, segments, style):
     css += reentry_clip(clip, tracks, frames, segments, close_at, impact, reset, duration)
 
     tail = segments[-1]
-    css += trail_feed(first_cell, arrival, end, impact, duration)
 
     css += render("rf-fade", {
         D(0): "opacity:0;animation-timing-function:ease-in-out",
