@@ -391,23 +391,25 @@ def clipped_group(root, cells, segments):
     return group, snake
 
 
-def combo_glow(beats, restore_at, wave_time, duration):
-    """Keep each combo's gain until the expanding ring takes over."""
-    frames = {D(0): "opacity:0", duration: "opacity:0"}
-    level = D(0)
-    for index, beat in enumerate(beats, 1):
-        following = beats[index] if index < len(beats) else restore_at
-        rise = min(D(175), (following - beat) * D(".8"))
-        frames[beat] = f"opacity:{level:.5f};animation-timing-function:ease-in-out"
-        level = D(index) / len(beats)
-        frames[beat + rise] = f"opacity:{level:.5f}"
+def combo_glow(beats, restore_at, wave_time, formation, duration):
+    """Pass the wave's remaining light across the loop and into the opening body."""
+    residual = wave_light(D(1)) if beats else D(0)
+    seam = f"opacity:{residual:.5f}"
+    frames = {D(0): seam, duration: seam}
     if beats:
+        # Keep the gain while the halo crosses the wall and approaches the tail.
+        frames[formation[-1][0] + 210] = "opacity:0"
+        level = D(0)
+        for index, beat in enumerate(beats, 1):
+            following = beats[index] if index < len(beats) else restore_at
+            rise = min(D(175), (following - beat) * D(".8"))
+            frames[beat] = f"opacity:{level:.5f};animation-timing-function:ease-in-out"
+            level = D(index) / len(beats)
+            frames[beat + rise] = f"opacity:{level:.5f}"
         frames[restore_at] = "opacity:1;animation-timing-function:ease-in-out"
         for step in range(1, 13):
             progress = D(step) / 12
-            # The ring has a residual floor. Fade only the extra glow to zero.
-            weight = (wave_light(progress) - wave_light(D(1))) / (wave_light(D(0)) - wave_light(D(1)))
-            frames[restore_at + wave_time * progress] = f"opacity:{weight:.5f}"
+            frames[restore_at + wave_time * progress] = f"opacity:{wave_light(progress):.5f}"
     return render("rf-wake-charge", frames, duration) + (
         f".rf-wake-charge{{animation:rf-wake-charge {duration}ms linear infinite}}"
     )
@@ -1065,10 +1067,18 @@ def continuous_restart(root, route, timeline, gap, wall_point, formation, update
         return tuple(offset + base - source
                      for offset, base, source in zip(coords(value), rect_center(segment), wall_point))
 
-    path = {
-        time: translate(*local(segment, position(updated[track], time)))
-        for time, segment, track in formation
-    }
+    _, tail, tail_track = formation[0]
+    path = {D(0): translate(*local(tail, updated[tail_track][D(0)]))}
+    # Sample between each pair of moving segments. Smoothstep makes the
+    # travelling light match the segment velocity at both ends of every pass.
+    for (start, rear, rear_track), (stop, front, front_track) in zip(formation, formation[1:]):
+        for step in range(1, 9):
+            fraction = D(step) / 8
+            time = start + (stop - start) * fraction
+            blend = fraction**2 * (3 - 2 * fraction)
+            a = local(rear, position(updated[rear_track], time))
+            b = local(front, position(updated[front_track], time))
+            path[time] = translate(*(x + (y - x) * blend for x, y in zip(a, b)))
     dx, dy = coords(path[D(0)])
     start = translate(dx, dy)
     head_time, head, head_track = formation[-1]
@@ -1079,7 +1089,6 @@ def continuous_restart(root, route, timeline, gap, wall_point, formation, update
     at_finish = translate(*local(head, position(updated[head_track], finish)))
     path[finish] = at_finish + ";animation-timing-function:steps(1,end)"
     # Pin the halo to the actual tail, then pass it along the body to the wall.
-    _, tail, tail_track = formation[0]
     path[end] = translate(*local(tail, position(updated[tail_track], end)))
     path.update({
         time: translate(*local(tail, value.split(";", 1)[0]))
@@ -1103,6 +1112,26 @@ def continuous_restart(root, route, timeline, gap, wall_point, formation, update
     css += f".rf-loop-carrier{{animation:rf-loop-carrier {duration}ms linear infinite}}"
 
     css += continuous_trail(wake, route, timeline, gap, wall_point, path, first_cell, end, impact, duration)
+
+    # A diffuse core sits under the ring and follows the very same carrier.
+    core = ET.Element(SVG + "circle", {
+        "class": "rf-return-core", "cx": str(wall_point[0]), "cy": str(wall_point[1]),
+        "r": "5.4", "fill": "var(--cs)",
+    })
+    carrier.insert(0, core)
+    glow = "opacity:.52"
+    energy = {
+        D(0): glow, head_time + 175: "opacity:0", end: "opacity:0",
+        end + 150: f"opacity:{wave_light(D(1))};animation-timing-function:ease-in-out",
+        impact: "opacity:.32;animation-timing-function:ease-in-out",
+        departure: "opacity:.46;animation-timing-function:ease-in-out",
+        duration - 105: glow, duration: glow,
+    }
+    for offset, _, _ in formation:
+        remaining = 1 - offset / head_time
+        energy[offset] = f"opacity:{D('.52') * remaining:.5f};animation-timing-function:ease-in-out"
+    css += render("rf-return-core", energy, duration)
+    css += f".rf-return-core{{animation:rf-return-core {duration}ms linear infinite}}"
 
     seam = "opacity:.64;transform:scale(1)"
     css += render("rf-loop-light", {
@@ -1256,7 +1285,7 @@ def spawn_halo(root, head, head_track, tail, tail_track, clip, first_cell, durat
 
 
 def respawn_body(snake, formation, burst, duration):
-    css = [".rf-formation-ring{fill:none;stroke:var(--cs);stroke-width:1.25px}"]
+    css = [".rf-formation-ring{fill:var(--cs);fill-opacity:.34;stroke:var(--cs);stroke-width:1.25px}"]
     for index, (start, segment, track) in enumerate(formation):
         name = f"rf-respawn-{index}"
         segment.set("class", f"{segment.get('class')} {name}")
@@ -1283,8 +1312,8 @@ def respawn_body(snake, formation, burst, duration):
         css.append(render(ring, {
             D(0): "opacity:0;scale:.72",
             start: "opacity:0;scale:.72;animation-timing-function:ease-out",
-            start + 58: "opacity:.45;scale:1.02;animation-timing-function:ease-out",
-            start + 185: "opacity:0;scale:1.23",
+            start + 85: "opacity:.60;scale:1.02;animation-timing-function:ease-in-out",
+            start + 255: "opacity:0;scale:1.16",
             duration: "opacity:0;scale:.72",
         }, duration))
         css.append(
@@ -1404,7 +1433,7 @@ def add_effects(root, cells, segments, style):
     css += spawn
     css += combo_handoff(root, segments[0], head_track, charge, collections, origin, end, restore_at, duration, returns)
     css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration, max(0, len(beats) - 1), front)
-    css += combo_glow(beats, restore_at, wave_time, duration)
+    css += combo_glow(beats, restore_at, wave_time, formation, duration)
     css += continuous_restart(
         root, route, timeline, gaps[-1], (center_x, wall + 5), formation, updated, first_cell, arrival, end, impact, duration
     )
