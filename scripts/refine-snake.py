@@ -387,6 +387,24 @@ def wave_light(progress):
     return D(".18") + D(".82") * remaining * remaining
 
 
+def restore_sequence(cells, origin, radius, restore_at, wave_time):
+    """Restore neighboring distances in a stable order, even on the same radius."""
+    distances = {}
+    for cell in cells:
+        classes = cell.get("class").split()
+        if len(classes) > 1:
+            center = tuple(D(cell.get(axis)) + D(CELL_SIZE) / 2 for axis in ("x", "y"))
+            distances.setdefault(classes[1], distance(origin, center))
+    ordered = sorted(distances, key=lambda name: (distances[name], name))
+    starts = {}
+    front = {D(0): D(0), D(1): radius}
+    for index, name in enumerate(ordered):
+        progress = D(".74") * distances[name] / radius + D(".26") * index / len(ordered)
+        starts[name] = restore_at + wave_time * progress
+        front[progress] = distances[name]
+    return starts, front
+
+
 def contribution_pulses(root, cells, frames, restore_starts, timeline, gap, head, head_track,
                         first_cell, end, origin, restore_at, wave_time, duration):
     pulses = ET.Element(SVG + "g", {"class": "rf-pulses", "aria-hidden": "true"})
@@ -770,9 +788,20 @@ def distance(a, b):
     return sum((x - y) ** 2 for x, y in zip(a, b)).sqrt()
 
 
-def wave_radius(origin, clip):
-    left, top, width, height = (D(clip.get(key)) for key in ("x", "y", "width", "height"))
-    return max(distance(origin, (x, y)) for x in (left, left + width) for y in (top, top + height))
+def bar_retraction(root, restore_at, reset):
+    """Retract the filled bar from the right edge, one color at a time."""
+    bars = sorted(
+        (D(rect.get("x")), D(rect.get("width")), rect.get("class").split()[1])
+        for rect in root.iter(SVG + "rect") if rect.get("class", "").startswith("u ")
+    )
+    total = sum(width for _, width, _ in bars)
+    cursor = restore_at
+    windows = {}
+    for _, width, name in reversed(bars):
+        finish = cursor + (reset - restore_at) * width / total
+        windows[name] = cursor, min(reset, finish)
+        cursor = finish
+    return windows
 
 
 def pulse_route(head, head_track, collections, origin, end, duration):
@@ -866,12 +895,14 @@ def combo_handoff(root, head, head_track, charge, collections, origin, end, rest
     return css
 
 
-def completion_flash(root, origin, radius, end, restore_at, wave_time, duration, charge):
+def completion_flash(root, origin, radius, end, restore_at, wave_time, duration, combo_count, front):
     effects = root.find(f"{SVG}g[@class='rf-effects']")
     x, y = origin
     css = []
-    strength = max(charge[-1][1], max(power for _, power in charge) * D(".75")) if charge else 0
-    for index, (delay, peak) in enumerate(((0, D(".98")), (58, D(".49")))):
+    strength = D(combo_count) / (combo_count + 6)
+    intensity = D(".62") + D(".38") * strength
+    for index, delay in enumerate((0, 58)):
+        peak = intensity if index == 0 else intensity * D(".54")
         name = f"rf-final-ring-{index}"
         start = restore_at + delay
         finish = start + wave_time
@@ -879,19 +910,25 @@ def completion_flash(root, origin, radius, end, restore_at, wave_time, duration,
             "class": f"rf-final-ring {name}", "cx": str(x), "cy": str(y),
             "r": "1", "vector-effect": "non-scaling-stroke",
         })
-        css.append(render(name, {
+        rings = {
             D(0): "opacity:0;transform:scale(0)",
             start: "opacity:0;transform:scale(0)",
-            start + wave_time * D(".06"): f"opacity:{min(D(1), peak + D('.03') * strength)};transform:scale({radius * D('.06')})",
-            start + wave_time * D(".36"): f"opacity:{peak * wave_light(D('.36')):.3f};transform:scale({radius * D('.36')})",
-            start + wave_time * D(".70"): f"opacity:{peak * wave_light(D('.70')):.3f};transform:scale({radius * D('.70')})",
-            finish: f"opacity:{peak * wave_light(D(1)):.3f};transform:scale({radius})",
             finish + 220: f"opacity:0;transform:scale({radius + 45})",
             duration: f"opacity:0;transform:scale({radius + 45})",
-        }, duration))
+        }
+        for progress, size in sorted(front.items()):
+            if not progress:
+                continue
+            light = peak * wave_light(progress)
+            rings[start + wave_time * progress] = f"opacity:{light:.4f};transform:scale({size})"
+        # Keep the launch visible even when the next contribution is far away.
+        first = min(value for value in front if value > 0)
+        launch = min(first / 2, D(60) / wave_time)
+        rings[start + wave_time * launch] = f"opacity:{peak:.4f};transform:scale({front[first] * launch / first})"
+        css.append(render(name, rings, duration))
         css.append(f".{name}{{animation:{name} {duration}ms linear infinite}}")
     css.append(
-        f".rf-final-ring{{fill:none;stroke:var(--cs);stroke-width:{D('2') + D('.22') * strength}px;"
+        f".rf-final-ring{{fill:none;stroke:var(--cs);stroke-width:{D('1.65') + D('2.45') * strength:.3f}px;"
         "transform-box:fill-box;transform-origin:center}"
     )
 
@@ -1174,16 +1211,15 @@ def add_effects(root, cells, segments, style):
         if len(cell.get("class", "").split()) > 1 and end in frames[cell.get("class").split()[1]]
     )
     origin = min(last_cells, key=lambda point: distance(head_at_end, point), default=head_at_end)
-    radius = wave_radius(origin, clip)
+    # A sparse calendar can have months of empty cells before the first blue one.
+    # Stop the wave just past the farthest colored cell, instead of the viewport edge.
+    radius = max(distance(origin, rect_center(cell)) for cell in cells
+                 if len(cell.get("class").split()) > 1) + CELL_SIZE
     head_track = movement(round_corners(frames[tracks[0]]), rounded_path, end, impact, reset, duration)
     route, timeline, gaps = shared_route(head_track, frames, tracks, segments, impact)
     arrival = tail_arrival(timeline, first_cell, gaps[-1])
-    restore_starts = {}
-    for cell in cells:
-        classes = cell.get("class").split()
-        if len(classes) > 1:
-            center = tuple(D(cell.get(axis)) + D(CELL_SIZE) / 2 for axis in ("x", "y"))
-            restore_starts.setdefault(classes[1], restore_at + distance(origin, center) / radius * wave_time)
+    restore_starts, front = restore_sequence(cells, origin, radius, restore_at, wave_time)
+    bar_windows = bar_retraction(root, restore_at, reset)
 
     updated = {tracks[0]: head_track}
     for name, segment, gap in zip(tracks[1:], segments[1:], gaps[1:]):
@@ -1195,7 +1231,9 @@ def add_effects(root, cells, segments, style):
             start = restore_starts[name]
             updated[name] = restore(track, end, start, start + RESTORE, duration, track[min(track)])
         elif name.startswith("u"):
-            updated[name] = restore(track, end, restore_at, reset, duration, "transform:scale(0,1)")
+            begin, finish = bar_windows[name]
+            updated[name] = restore(track, end, begin, finish, duration, "transform:scale(0,1)")
+            updated[name][begin] = updated[name][begin].split(";", 1)[0]
         else:
             raise ValueError(f"Unrecognized animation track: {name}")
 
@@ -1241,7 +1279,7 @@ def add_effects(root, cells, segments, style):
         D(265): "opacity:1",
         impact - 35: "opacity:1;animation-timing-function:ease-out",
         burst + 210: "opacity:0",
-        duration - 105: "opacity:0;animation-timing-function:ease-in-out",
+        duration - 165: "opacity:0;animation-timing-function:ease-in-out",
         duration: "opacity:.26",
     }, duration)
     css += f".rf-snake{{animation:rf-fade {duration}ms linear infinite}}"
@@ -1264,7 +1302,7 @@ def add_effects(root, cells, segments, style):
     spawn, handoff = spawn_halo(root, segments[0], head_track, tail, updated[tracks[-1]], clip, first_cell, duration)
     css += spawn
     css += combo_handoff(root, segments[0], head_track, charge, collections, origin, end, restore_at, duration, returns)
-    css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration, charge)
+    css += completion_flash(root, origin, radius, end, restore_at, wave_time, duration, max(0, len(beats) - 1), front)
     css += continuous_restart(
         root, (center_x, wall + 5), formation, updated, first_cell, arrival, impact, duration
     )
