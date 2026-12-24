@@ -1192,10 +1192,11 @@ def spawn_halo(root, head, head_track, tail, tail_track, clip, first_cell, durat
     ET.SubElement(effects, SVG + "ellipse", {
         "class": "rf-spawn-halo", "cx": str(x), "cy": str(y), "rx": "9", "ry": "4",
     })
-    seam = "opacity:.18;transform:scale(.68)"
+    seam = "opacity:0;transform:scale(.68)"
     target = translate(dx, dy).split(":", 1)[1]
     css = render("rf-spawn-halo", {
         D(0): seam,
+        time / 2: seam + ";animation-timing-function:ease-in-out",
         time + 45: "opacity:.67;transform:scale(1.14);animation-timing-function:ease-in-out",
         handoff - 80: (
             f"opacity:.60;{translate(dx * D('.62'), dy * D('.62'))} scale(.72);"
@@ -1203,7 +1204,6 @@ def spawn_halo(root, head, head_track, tail, tail_track, clip, first_cell, durat
         ),
         handoff: f"opacity:.52;transform:{target} scale(.49);animation-timing-function:ease-out",
         handoff + 115: f"opacity:0;transform:{target} scale(.36)",
-        duration - 105: "opacity:0;transform:scale(.68);animation-timing-function:ease-in-out",
         duration: seam,
     }, duration)
     return css + (
@@ -1213,20 +1213,20 @@ def spawn_halo(root, head, head_track, tail, tail_track, clip, first_cell, durat
     ), handoff
 
 
-def respawn_body(snake, formation, duration):
+def respawn_body(snake, formation, burst, duration):
     css = [".rf-formation-ring{fill:none;stroke:var(--cs);stroke-width:1.25px}"]
     for index, (start, segment, track) in enumerate(formation):
         name = f"rf-respawn-{index}"
         segment.set("class", f"{segment.get('class')} {name}")
         strength = D(segment.get("opacity", "1"))
-        opacity = D(".36") if index == 0 else D(0)
-        seam = f"opacity:{opacity};scale:.68"
+        seam = "opacity:0;scale:.68"
         css.append(render(name, {
             D(0): seam,
             start: seam + ";animation-timing-function:ease-out",
             start + 105: f"opacity:{strength * D('.78')};scale:1.018;animation-timing-function:ease-in-out",
             start + 210: f"opacity:{strength};scale:1",
-            duration - 225: f"opacity:{strength};scale:1;animation-timing-function:ease-in-out",
+            burst + 210: f"opacity:{strength};scale:1;animation-timing-function:steps(1,end)",
+            duration - 165: seam,
             duration: seam,
         }, duration))
         css.append(
@@ -1348,7 +1348,7 @@ def add_effects(root, cells, segments, style):
         segment.set("opacity", f"{opacity:.3f}")
     segments[0].set("class", f"{segments[0].get('class')} rf-head")
     css += ".rf-head{stroke:#fff;stroke-opacity:.54;stroke-width:1.05px}"
-    css += respawn_body(snake, formation, duration)
+    css += respawn_body(snake, formation, burst, duration)
     pulses, charge, collections, beats = contribution_pulses(
         root, cells, frames, restore_starts, segments[0], head_track,
         first_cell, end, origin, restore_at, wave_time, duration
